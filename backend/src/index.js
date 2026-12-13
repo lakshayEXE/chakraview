@@ -1,0 +1,95 @@
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+const express = require('express');
+const { Server } = require('socket.io');
+const config = require('./config');
+const mqtt = require('./mqtt');
+const engine = require('./engine');
+const fallModel = require('./fall-model');
+const routes = require('./routes');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: '*' } });
+
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+app.use(express.json());
+app.use('/api', routes);
+
+const dist = path.join(__dirname, '..', '..', 'frontend', 'dist');
+if (fs.existsSync(dist)) {
+  app.use(express.static(dist));
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && !req.path.startsWith('/api')) return res.sendFile(path.join(dist, 'index.html'));
+    next();
+  });
+}
+
+const sessionTopic = `${config.topicPrefix}/sender/session`;
+let feed = { active: false, startedAt: null, endedAt: null, steps: 0, intervalSec: null, received: 0 };
+
+function payload() {
+  return {
+    ...engine.snapshot(),
+    feed,
+    nodes: config.nodes.map((n) => ({
+      id: n.id,
+      name: n.name,
+      type: n.type,
+      source: n.source,
+      thingName: n.thingName,
+      connected: engine.isOnline(n.id),
+    })),
+    settings: {
+      mock: config.mock,
+      endpoint: config.iotEndpoint,
+      clientId: config.cloud.clientId,
+      cloudConnected: mqtt.isConnected(),
+      bluetoothRange: config.zones.bluetoothRange,
+      warningTime: config.zones.warningTime,
+      warningGap: config.zones.warningGap,
+      maxUltrasonic: config.vehicle.maxUltrasonic,
+      fallModel: { connected: fallModel.isAvailable(), threshold: config.ml.threshold, windows: config.ml.windows },
+      lowBattery: { vehicle: config.vehicle.lowBattery, worker: config.worker.lowBattery },
+      report: config.report,
+    },
+  };
+}
+
+function onSession(msg) {
+  if (msg.event === 'start') {
+    engine.reset();
+    feed = { active: true, startedAt: Date.now(), endedAt: null, steps: msg.steps ?? 0, intervalSec: msg.intervalSec ?? null, received: 0 };
+    console.log(`Sender started: ${feed.steps} steps every ${feed.intervalSec} s`);
+  } else if (msg.event === 'end') {
+    feed = { ...feed, active: false, endedAt: Date.now() };
+    console.log('Sender finished');
+  }
+}
+
+mqtt.onMessage((topic, msg) => {
+  if (topic === sessionTopic) return onSession(msg);
+  msg.receivedAt = Date.now();
+  if (topic.endsWith('/telemetry')) feed.received++;
+  engine.ingest(topic, msg);
+});
+mqtt.init();
+fallModel.start();
+
+setInterval(() => {
+  engine.checkHealth(Date.now(), feed.active);
+  io.emit('state', payload());
+}, 250);
+
+io.on('connection', (socket) => socket.emit('state', payload()));
+
+server.listen(config.port, () => {
+  console.log(`CHAKRAVIEW backend on http://localhost:${config.port}${config.mock ? ' (mock mode)' : ''}`);
+});

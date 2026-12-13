@@ -1,0 +1,11 @@
+node_modules/
+frontend/dist/
+.env
+backend/certs/*
+!backend/certs/AmazonRootCA1.pem
+*.pem.key
+*.pem.crt
+*.zip
+ml/.venv/
+__pycache__/
+.DS_Store
