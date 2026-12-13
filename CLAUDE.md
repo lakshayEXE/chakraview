@@ -153,8 +153,10 @@ Chart palette validated with the dataviz validator (danger/warning/worker pass C
 - **EC2 deployed (2026-12-10):** the whole project folder (frontend + backend) was zipped, uploaded to a private S3 bucket and
   pulled onto the EC2 instance (Ubuntu 24.04, ap-southeast-2, **8 GB memory**, SG 22 + 80, accessed via EC2 Instance Connect). Node 22, frontend
   built, backend run with pm2 on `PORT=80`; dashboard served at `http://<EC2-public-IP>`.
-- Code changes are made locally, then re-deployed to EC2 the same way (zip → S3 → presigned URL → `curl` on EC2), because
-  GitHub is blocked in the lab. Redeploy: rebuild frontend (`npm run build`) and `pm2 restart chakraview`.
+- Deploy via GitHub (2026-12-13): local git repo (`main`) → private GitHub repo → EC2 `~/chakraview-v3` pulls with a read-only
+  deploy key; `./deploy.sh` on EC2 = git pull, npm install, frontend build, uv venv, `pm2 restart chakraview-ml chakraview`.
+  Certs are gitignored (only AmazonRootCA1.pem is committed); EC2 keeps its own copy. GitHub is blocked in the lab network,
+  so push from home/hotspot (fallback: old zip → S3 route).
 - Only one process may use client ID `CHAKRA_Simulator` at a time – don't run the backend on the laptop (non-mock) while EC2 runs.
 
 ## 9b. AI fall-detection model (done 2026-12-11)
