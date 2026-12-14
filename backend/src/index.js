@@ -64,12 +64,17 @@ function payload() {
   };
 }
 
+let clock = { realBase: Date.now(), base: Date.now(), speed: 1 };
+const simNow = () => clock.base + (Date.now() - clock.realBase) * clock.speed;
+
 function onSession(msg) {
   if (msg.event === 'start') {
+    clock = { realBase: Date.now(), base: Date.now(), speed: Number(msg.speed) > 0 ? Number(msg.speed) : 1 };
     engine.reset();
     feed = { active: true, startedAt: Date.now(), endedAt: null, steps: msg.steps ?? 0, intervalSec: msg.intervalSec ?? null, pack: msg.pack ?? null, received: 0 };
     console.log(`Sender started: ${feed.steps} steps every ${feed.intervalSec} s`);
   } else if (msg.event === 'end') {
+    clock = { realBase: Date.now(), base: simNow(), speed: 1 };
     feed = { ...feed, active: false, endedAt: Date.now() };
     console.log('Sender finished');
   }
@@ -77,7 +82,7 @@ function onSession(msg) {
 
 mqtt.onMessage((topic, msg) => {
   if (topic === sessionTopic) return onSession(msg);
-  msg.receivedAt = Date.now();
+  msg.receivedAt = simNow();
   if (topic.endsWith('/telemetry')) feed.received++;
   engine.ingest(topic, msg);
 });
@@ -85,7 +90,7 @@ mqtt.init();
 fallModel.start();
 
 setInterval(() => {
-  engine.checkHealth(Date.now(), feed.active);
+  engine.checkHealth(simNow(), feed.active);
   io.emit('state', payload());
 }, 250);
 
