@@ -6,7 +6,7 @@ import InteractionList from '../components/InteractionList';
 import NeedsAction, { actionItems } from '../components/NeedsAction';
 import Loading from '../components/Loading';
 import StatTile from '../components/StatTile';
-import VehicleRadar from '../components/VehicleRadar';
+import FloorMap from '../components/FloorMap';
 import WorkerRow from '../components/WorkerRow';
 import { scoreLabel, scoreTone } from '../lib/format';
 
@@ -43,21 +43,12 @@ export default function Home() {
       <div className="home-grid">
         <section>
           <div className="section-head">
-            <h2>Vehicles</h2>
-            <span className="muted small">Distance measured · direction approximate</span>
+            <h2>Factory floor</h2>
+            <span className="muted small">Live positions · click a vehicle or worker for details</span>
           </div>
-          <div className="radar-grid">
-            {vehicles.map((v) => (
-              <VehicleRadar key={v.id} vehicle={v} workers={workers} bluetoothRange={settings.bluetoothRange} />
-            ))}
+          <div className="card">
+            <FloorMap floor={settings.floor} vehicles={vehicles} workers={workers} />
           </div>
-          <p className="legend">
-            <span><i className="swatch swatch-bluetooth-ring" />Detection range {settings.bluetoothRange} m</span>
-            <span><i className="swatch swatch-warning" />Warning zone: slow + band vibrates</span>
-            <span><i className="swatch swatch-stop" />Stop zone: stop (worker in front)</span>
-            <span><i className="swatch swatch-worker" />Worker band</span>
-            <span><i className="swatch swatch-vibe" />Band vibrating</span>
-          </p>
         </section>
 
         <aside className="side">

@@ -10,6 +10,8 @@ import Sparkline from '../components/Sparkline';
 import StatTile from '../components/StatTile';
 import StateBar from '../components/StateBar';
 import ZoneBar from '../components/ZoneBar';
+import FloorMap from '../components/FloorMap';
+import VehicleRadar from '../components/VehicleRadar';
 import { commandTone, fmt, minutes, percent, seconds } from '../lib/format';
 import { stateParts, timeLost } from './Vehicles';
 
@@ -47,6 +49,13 @@ export default function Vehicle() {
         <StatTile label="Time stopped" value={seconds(v.stateTime.STOP)} sub="For workers or obstacles" />
         <StatTile label="Distance driven" value={`${fmt(v.distance, 0)} m`} sub="This shift" />
         <StatTile label="Health" value={v.problems.length ? 'Needs check' : 'OK'} tone={v.problems.length ? 'warning' : undefined} sub={v.problems.length ? v.problems.join(', ') : 'All sensors working'} />
+      </div>
+
+      <div className="grid-2">
+        <VehicleRadar vehicle={v} workers={state.workers} bluetoothRange={state.settings.bluetoothRange} link={false} />
+        <Card title="On the floor">
+          <FloorMap floor={state.settings.floor} vehicles={state.vehicles} workers={state.workers} focus={v.id} compact />
+        </Card>
       </div>
 
       <Card title="Safety zones">

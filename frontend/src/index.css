@@ -312,3 +312,51 @@ button:disabled { opacity: 0.5; cursor: default; }
 @media (max-width: 560px) {
   .radar-grid { grid-template-columns: 1fr; }
 }
+
+.floormap { width: 100%; position: relative; }
+.map-tip { transform: translate(16px, -50%); z-index: 5; }
+.map-tip.flip { transform: translate(calc(-100% - 16px), -50%); }
+.map-tip strong { font-weight: 500; }
+.floor { width: 100%; max-height: 66vh; display: block; margin: 0 auto; border-radius: var(--radius); user-select: none; }
+.floor-bg { fill: #fbfaf7; stroke: var(--border); }
+.area { stroke: none; }
+.area-walkway { fill: var(--accent-bg); opacity: 0.55; }
+.area-charging { fill: var(--success-bg); }
+.area-dock { fill: var(--neutral-bg); }
+.area-label, .rack-label, .aisle-label { font-size: 11px; fill: var(--muted); text-anchor: middle; pointer-events: none; }
+.aisle-label { text-anchor: start; }
+.rack { fill: #e4e1d9; stroke: var(--border-strong); }
+.aisle-line { stroke: var(--border-strong); stroke-dasharray: 4 6; }
+.map-vehicle, .map-worker { cursor: pointer; transition: transform 0.5s linear, opacity 0.2s; }
+.map-turn { transition: transform 0.5s linear; }
+.map-hit { fill: transparent; }
+.map-label { font-size: 11px; font-weight: 500; fill: var(--text); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #fbfaf7; stroke-width: 3px; }
+.map-warning { fill: none; stroke: var(--warning); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.5; transition: r 0.3s; }
+.map-warning.active { fill: var(--warning-bg); stroke-dasharray: none; opacity: 0.7; stroke-width: 1.5; }
+.map-stop { fill: none; stroke: var(--danger); stroke-width: 1; opacity: 0.7; }
+.map-stop.active { fill: var(--danger-bg); opacity: 1; stroke-width: 2; }
+.map-body { fill: var(--vehicle); stroke: #fff; stroke-width: 1.5; }
+.map-nose { fill: var(--vehicle); }
+.map-vehicle-slow .map-body, .map-vehicle-slow .map-nose { fill: var(--warning); }
+.map-vehicle-stop .map-body, .map-vehicle-stop .map-nose { fill: var(--danger); }
+.map-vehicle-offline .map-body, .map-vehicle-offline .map-nose { fill: #b4b2a9; }
+.map-dot { fill: var(--worker); stroke: #fff; stroke-width: 1.5; }
+.map-worker-warn .map-dot { fill: var(--warning); }
+.map-worker-danger .map-dot, .map-worker-fall .map-dot { fill: var(--danger); }
+.map-worker-offline .map-dot { fill: #fff; stroke: #b4b2a9; stroke-dasharray: 2 2; }
+.map-fall { font-size: 11px; font-weight: 700; fill: #fff; text-anchor: middle; pointer-events: none; }
+.map-ripple { fill: none; stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: ripple 1s ease-out infinite; }
+.map-worker-warn .map-ripple { stroke: var(--warning); }
+.map-worker-danger .map-ripple, .map-worker-fall .map-ripple { stroke: var(--danger); animation-duration: 0.6s; }
+.map-link { stroke-width: 1.5; stroke-dasharray: 4 3; }
+.map-link-warning { stroke: var(--warning); }
+.map-link-danger { stroke: var(--danger); stroke-width: 2; }
+.floor .dim { opacity: 0.3; }
+.map-vehicle.focus .map-body, .map-worker.focus .map-dot { stroke: var(--text); stroke-width: 2; }
+.swatch-map-vehicle { background: var(--vehicle); }
+.swatch-fall { background: var(--danger); border-radius: 50%; }
+.map-foot { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) {
+  .map-vehicle, .map-worker, .map-turn { transition: none; }
+  .map-ripple { animation: none; }
+}

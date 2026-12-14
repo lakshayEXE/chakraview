@@ -51,4 +51,5 @@ export const typeLabel = {
   'vehicle-battery': 'Vehicle battery',
   connection: 'Connection',
   band: 'Band connection',
+  hold: 'Held for fallen worker',
 };

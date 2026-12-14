@@ -20,7 +20,8 @@ to the cloud (S3, console, dashboard upload) is rejected. Processing on EC2 is a
 300–500 rows per dataset, covering normal / abnormal / boundary / fault cases.
 
 Hard constraints:
-- **No x,y coordinates anywhere.** Only real-time sensor data: IMU, ultrasonic distance, Bluetooth RSSI, battery, motor PWM.
+- **x,y (decided 2026-12-14):** CSVs now carry dummy floor coordinates (metres) for the bird's-eye factory map, standing in
+  for UWB / AMR localisation of the full vision. Sensor data stays: IMU, ultrasonic distance, Bluetooth RSSI, battery, motor PWM.
 - AWS region **ap-southeast-2**.
 
 ## 2. Architecture

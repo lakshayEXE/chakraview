@@ -59,6 +59,7 @@ function payload() {
       fallModel: { connected: fallModel.isAvailable(), threshold: config.ml.threshold, windows: config.ml.windows },
       lowBattery: { vehicle: config.vehicle.lowBattery, worker: config.worker.lowBattery },
       report: config.report,
+      floor: config.floor,
     },
   };
 }
@@ -66,7 +67,7 @@ function payload() {
 function onSession(msg) {
   if (msg.event === 'start') {
     engine.reset();
-    feed = { active: true, startedAt: Date.now(), endedAt: null, steps: msg.steps ?? 0, intervalSec: msg.intervalSec ?? null, received: 0 };
+    feed = { active: true, startedAt: Date.now(), endedAt: null, steps: msg.steps ?? 0, intervalSec: msg.intervalSec ?? null, pack: msg.pack ?? null, received: 0 };
     console.log(`Sender started: ${feed.steps} steps every ${feed.intervalSec} s`);
   } else if (msg.event === 'end') {
     feed = { ...feed, active: false, endedAt: Date.now() };

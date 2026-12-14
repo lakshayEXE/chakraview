@@ -4,10 +4,7 @@
   "iotEndpoint": "a24gh9u8593c5l-ats.iot.ap-southeast-2.amazonaws.com",
   "mqttPort": 443,
   "topicPrefix": "chakraview",
-  "cloud": {
-    "clientId": "CHAKRA_Simulator",
-    "certFolder": "CHAKRA_Simulator"
-  },
+  "cloud": { "clientId": "CHAKRA_Simulator", "certFolder": "CHAKRA_Simulator" },
   "localBrokerPort": 1883,
   "nodes": [
     { "id": "vehicle-1", "name": "Vehicle 1", "type": "vehicle", "thingName": "CHAKRA_Vehicle_1", "rssiKey": "rssi_v1", "source": "simulated" },
@@ -38,8 +35,10 @@
     "walkStd": 0.5,
     "runStd": 3.5,
     "fallThreshold": 30,
+    "fallImpact": 20,
+    "fallImpactSec": 1.5,
     "fallStillSec": 2,
-    "fallConfirmSec": 3,
+    "fallConfirmSec": 5,
     "sosAfterSec": 10,
     "recoverGraceSec": 3,
     "recoverMoveSec": 1,
@@ -47,15 +46,17 @@
   },
   "zones": {
     "bluetoothRange": 6,
-    "warningTime": 2,
+    "warningTime": 1,
     "warningGap": 0.5,
     "losTolerance": 1.5,
     "clearHoldSec": 2,
-    "commandHoldSec": 1.5,
-    "rssiSmoothing": 0.35,
+    "commandHoldSec": 1.25,
+    "rssiSmoothing": { "closer": 0.7, "further": 0.35 },
     "txPower": -59,
     "pathLoss": 2.2,
-    "rssiFloor": -95
+    "rssiFloor": -95,
+    "goodNewsSec": 2.25,
+    "hysteresis": 0.3
   },
   "health": {
     "offlineAfterSec": 5
@@ -81,6 +82,27 @@
     "score": { "nearMiss": 3, "fall": 5, "sos": 10 },
     "scoreGood": 80,
     "scoreFair": 50
+  },
+  "floor": {
+    "width": 40,
+    "height": 26,
+    "areas": [
+      { "name": "Walkway", "kind": "walkway", "rect": [0, 0, 40, 3] },
+      { "name": "Charging", "kind": "charging", "rect": [34, 0, 6, 3] },
+      { "name": "Loading dock", "kind": "dock", "rect": [0, 23, 40, 3] }
+    ],
+    "racks": [
+      { "name": "Rack 1", "rect": [8, 3, 24, 2] },
+      { "name": "Rack 2", "rect": [8, 8, 24, 2] },
+      { "name": "Rack 3", "rect": [8, 13, 24, 2] },
+      { "name": "Rack 4", "rect": [8, 18, 24, 2] }
+    ],
+    "aisles": [
+      { "name": "Aisle A", "y": 6.5 },
+      { "name": "Aisle B", "y": 11.5 },
+      { "name": "Aisle C", "y": 16.5 },
+      { "name": "Aisle D", "y": 21.5 }
+    ]
   },
   "commands": { "RUN": 1, "SLOW": 0.5, "STOP": 0 }
 }

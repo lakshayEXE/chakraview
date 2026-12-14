@@ -9,6 +9,7 @@ import Loading from '../components/Loading';
 import StatTile from '../components/StatTile';
 import StateBar from '../components/StateBar';
 import Vibration from '../components/Vibration';
+import FloorMap from '../components/FloorMap';
 import { activityLabel, activityTone, ago, alertShort, alertTone, away, minutes, percent, seconds, zoneLabel, zoneTone } from '../lib/format';
 import { activityParts } from './Workers';
 
@@ -53,32 +54,37 @@ export default function Worker() {
       </div>
 
       <div className="grid-2">
-        <Card title="Nearby vehicles">
-          {w.pairs.length ? (
-            <ul className="list">
-              {w.pairs.map((p) => (
-                <li key={p.vehicleId}>
-                  <Link to={`/vehicles/${p.vehicleId}`}>{p.vehicleName}</Link>
-                  <span className="muted">{p.estimate == null ? 'Out of range' : away(p)}</span>
-                  <Badge tone={zoneTone[p.zone]}>{zoneLabel[p.zone]}</Badge>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="empty">Waiting for data</p>
-          )}
+        <Card title="On the floor">
+          <FloorMap floor={state.settings.floor} vehicles={state.vehicles} workers={state.workers} focus={w.id} compact />
         </Card>
-        <Card title="Shift summary">
-          <StateBar parts={activityParts(w)} legend />
-          <Facts
-            items={[
-              ['Time in warning zone', seconds(w.exposure.warning)],
-              ['Vibration alerts received', w.alertsReceived],
-              ['Falls', w.falls, w.falls ? 'danger' : undefined],
-              ['Not moving after a fall', w.sosCount, w.sosCount ? 'danger' : undefined],
-            ]}
-          />
-        </Card>
+        <div className="side">
+          <Card title="Nearby vehicles">
+            {w.pairs.length ? (
+              <ul className="list">
+                {w.pairs.map((p) => (
+                  <li key={p.vehicleId}>
+                    <Link to={`/vehicles/${p.vehicleId}`}>{p.vehicleName}</Link>
+                    <span className="muted">{p.estimate == null ? 'Out of range' : away(p)}</span>
+                    <Badge tone={zoneTone[p.zone]}>{zoneLabel[p.zone]}</Badge>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="empty">Waiting for data</p>
+            )}
+          </Card>
+          <Card title="Shift summary">
+            <StateBar parts={activityParts(w)} legend />
+            <Facts
+              items={[
+                ['Time in warning zone', seconds(w.exposure.warning)],
+                ['Vibration alerts received', w.alertsReceived],
+                ['Falls', w.falls, w.falls ? 'danger' : undefined],
+                ['Not moving after a fall', w.sosCount, w.sosCount ? 'danger' : undefined],
+              ]}
+            />
+          </Card>
+        </div>
       </div>
 
       <div className="grid-2">

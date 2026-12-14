@@ -29,6 +29,11 @@ let seq = 0;
 
 const num = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 const round = (v, d = 2) => (v == null ? null : Number(v.toFixed(d)));
+const position = (msg) => {
+  const x = num(msg.x);
+  const y = num(msg.y);
+  return x == null || y == null ? null : { x, y, heading: num(msg.heading) };
+};
 const reading = (msg) => {
   const out = Object.fromEntries(Object.entries(msg).filter(([k]) => !META.has(k)).map(([k, v]) => [k, Array.isArray(v) ? v[v.length - 1] : v]));
   if (Array.isArray(msg.ax)) out.imu_samples = msg.ax.length;
@@ -69,6 +74,7 @@ function reset() {
       t: 0,
       offline: false,
       reading: {},
+      pos: null,
       speed: 0,
       pwm: null,
       ax: 0,
@@ -82,6 +88,9 @@ function reset() {
       commandT: -Infinity,
       reason: 'Waiting for data',
       speedLimit: 1,
+      heldFor: null,
+      lostBands: {},
+      zones: {},
       pairs: [],
       history: { speed: [], accel: [] },
       accelEvents: [],
@@ -108,6 +117,7 @@ function reset() {
       t: 0,
       offline: false,
       reading: {},
+      pos: null,
       battery: null,
       activity: 'idle',
       radius: W.baseRadius,
@@ -115,12 +125,15 @@ function reset() {
       accel: 0,
       window: [],
       rssi: {},
+      recent: {},
+      estimates: {},
       history: { accel: [] },
       pairs: [],
       fallT: null,
       fallScore: null,
       flagRun: 0,
       pendingFall: null,
+      impactT: -Infinity,
       moveSince: null,
       recoveredT: -Infinity,
       sos: false,
@@ -232,6 +245,7 @@ function updateVehicle(v, msg, t) {
   v.distance += v.speed * dt;
   v.messages++;
   v.reading = reading(msg);
+  v.pos = position(msg);
   inspect(v, 'vehicle', msg, t, { vehicleId: v.id });
   v.ax = num(msg.ax) ?? 0;
   v.pwm = num(msg.motor_pwm);
@@ -251,7 +265,7 @@ function updateVehicle(v, msg, t) {
   v.warnSpeed = v.command === 'RUN' ? v.speed : Math.max(v.warnSpeed, v.speed);
   v.warning = warningFor(v.warnSpeed);
   v.t = t;
-  v.lastSeen = Date.now();
+  v.lastSeen = msg.receivedAt;
   pushLimited(v.history.speed, round(v.speed), HISTORY);
   pushLimited(v.history.accel, round(v.ax), HISTORY);
   if (Math.abs(v.ax) >= V.harshAccel && t - v.lastHarshT > 3) {
@@ -296,13 +310,14 @@ function onPredictions(w, predictions, t) {
     }
     w.fallScore = round(p.fall_score);
     w.flagRun = p.fall_score >= M.threshold ? w.flagRun + 1 : 0;
-    if (w.flagRun === M.windows && w.fallT == null && !w.pendingFall && t - w.recoveredT >= M.cooldownSec) w.pendingFall = { t };
+    if (w.flagRun === M.windows && w.fallT == null && !w.pendingFall && t - w.recoveredT >= M.cooldownSec && t - w.impactT <= W.fallImpactSec) w.pendingFall = { t };
   }
 }
 
 function updateWorker(w, msg, t) {
   if (w.offline) {
     w.offline = false;
+    Object.values(vehicles).forEach((v) => delete v.lostBands[w.id]);
     addEvent('info', 'band', `${w.name}: band back online`, t, { workerId: w.id });
   }
   const dt = elapsed(w, t);
@@ -310,15 +325,21 @@ function updateWorker(w, msg, t) {
   if (w.alert !== 'NONE') w.exposure[w.alert === 'DANGER' ? 'danger' : 'warning'] += dt;
   w.messages++;
   w.reading = reading(msg);
+  w.pos = position(msg);
   inspect(w, 'worker', msg, t, { workerId: w.id });
   for (const n of vehicleNodes) {
     const raw = num(msg[n.rssiKey]);
     const previous = w.rssi[n.rssiKey];
     if (raw == null || raw <= Z.rssiFloor) w.rssi[n.rssiKey] = null;
-    else w.rssi[n.rssiKey] = previous == null ? raw : round(previous + Z.rssiSmoothing * (raw - previous), 1);
+    else w.rssi[n.rssiKey] = previous == null ? raw : round(previous + Z.rssiSmoothing[raw > previous ? 'closer' : 'further'] * (raw - previous), 1);
+    const recent = (w.recent[n.rssiKey] ??= []);
+    recent.push({ t, d: rssiToDistance(w.rssi[n.rssiKey]) });
+    while (t - recent[0].t >= Z.goodNewsSec) recent.shift();
+    const known = recent.filter((r) => r.d != null).map((r) => r.d);
+    w.estimates[n.rssiKey] = known.length ? Math.min(...known) : null;
   }
   w.t = t;
-  w.lastSeen = Date.now();
+  w.lastSeen = msg.receivedAt;
   w.battery = num(msg.battery);
   if (w.battery != null && !w.batteryStart) w.batteryStart = { t, value: w.battery };
   if (w.battery != null && !w.lowBattery && w.battery < W.lowBattery) {
@@ -333,6 +354,7 @@ function updateWorker(w, msg, t) {
   const magnitudes = samples.map((s) => Math.hypot(s.ax, s.ay, s.az));
   magnitudes.forEach((m) => pushLimited(w.window, m, W.window));
   const peak = Math.max(...magnitudes);
+  if (peak >= W.fallImpact) w.impactT = t;
   pushLimited(w.history.accel, round(peak), HISTORY);
   w.accel = round(magnitudes[magnitudes.length - 1]);
   w.motion = w.window.length > 2 ? round(std(w.window)) : 0;
@@ -404,7 +426,7 @@ function track(p, t) {
   }
 }
 
-function setCommand(v, command, reason, t, triggerSentAt, worst) {
+function setCommand(v, command, reason, t, triggerSentAt, worst, kind) {
   const previous = v.command;
   v.command = command;
   v.commandT = t;
@@ -421,8 +443,8 @@ function setCommand(v, command, reason, t, triggerSentAt, worst) {
     workers[worst.workerId].nearMisses++;
     bump('nearMisses', t);
     addEvent('danger', 'stop', `${v.name} stopped: ${worst.workerName} in its path, ${round(worst.distance, 1)} m away`, t, refs);
-  } else if (command === 'STOP' && reason === 'Obstacle ahead') {
-    addEvent('warning', 'obstacle', `${v.name} stopped: obstacle at ${v.ultrasonic} m`, t, refs);
+  } else if (kind === 'obstacle') {
+    addEvent('warning', 'obstacle', `${v.name} ${command === 'STOP' ? 'stopped' : 'slowed'}: obstacle ahead, ${v.ultrasonic} m`, t, refs);
   } else if (command === 'SLOW' && worst?.zone === 'warning') {
     const item = active[`${v.id}|${worst.workerId}`];
     if (item && !item.slowLogged) {
@@ -449,10 +471,11 @@ function setAlert(w, alert, reason, t, triggerSentAt, vehicleId) {
   if (triggerSentAt) mqtt.publish(`${config.topicPrefix}/${w.id}/cmd`, { workerId: w.id, action: alert, vehicleId, reason, t: round(t, 1), triggerSentAt });
 }
 
-function zoneOf(p) {
-  if (p.estimate == null || p.estimate > Z.bluetoothRange) return 'clear';
-  if (p.los && p.distance <= p.limit) return 'danger';
-  if (p.distance <= p.warnLimit) return 'warning';
+function zoneOf(p, previous) {
+  const margin = (zone) => (ZONE_RANK[previous] >= ZONE_RANK[zone] ? Z.hysteresis : 0);
+  if (p.estimate == null || p.estimate > Z.bluetoothRange + margin('detected')) return 'clear';
+  if (p.los && p.distance <= p.limit + margin('danger')) return 'danger';
+  if (p.distance <= p.warnLimit + margin('warning')) return 'warning';
   return 'detected';
 }
 
@@ -463,7 +486,7 @@ function evaluate(t, triggerSentAt) {
   for (const v of Object.values(vehicles)) {
     if (!v.lastSeen || v.offline) continue;
     const pairs = liveWorkers.filter((w) => w.source === v.source).map((w) => {
-      const estimate = rssiToDistance(w.rssi[v.rssiKey]);
+      const estimate = w.estimates[v.rssiKey] ?? null;
       return {
         vehicleId: v.id,
         vehicleName: v.name,
@@ -477,23 +500,39 @@ function evaluate(t, triggerSentAt) {
         warnLimit: round(Math.min(v.warning + w.radius, Z.bluetoothRange)),
       };
     });
-    const near = pairs.filter((p) => p.estimate != null && p.estimate <= Z.bluetoothRange).sort((a, b) => a.estimate - b.estimate);
-    const front = near[0];
     const sensing = v.ultrasonic != null && v.ultrasonic < V.maxUltrasonic;
-    if (front && sensing && Math.abs(v.ultrasonic - front.estimate) <= Z.losTolerance) {
+    const gap = (p) => Math.abs(v.ultrasonic - p.estimate);
+    const front = sensing
+      ? pairs.filter((p) => p.estimate != null && p.estimate <= Z.bluetoothRange && gap(p) <= Z.losTolerance).sort((a, b) => gap(a) - gap(b))[0]
+      : null;
+    if (front) {
       front.los = true;
       front.distance = v.ultrasonic;
     }
-    pairs.forEach((p) => (p.zone = zoneOf(p)));
-    const obstacle = !front?.los && sensing && v.ultrasonic <= v.envelope;
+    pairs.forEach((p) => {
+      p.zone = zoneOf(p, v.zones[p.workerId]);
+      v.zones[p.workerId] = p.zone;
+    });
+    const obstacle = !front && sensing;
     const worst = pairs.reduce((a, p) => (!a || ZONE_RANK[p.zone] > ZONE_RANK[a.zone] ? p : a), null);
+    const fallen = pairs.find((p) => workers[p.workerId].fallT != null && ZONE_RANK[p.zone] >= ZONE_RANK.warning);
+    if (fallen && v.heldFor !== fallen.workerId) {
+      v.heldFor = fallen.workerId;
+      addEvent('danger', 'hold', `${v.name} kept stopped: ${fallen.workerName} has fallen nearby`, t, { vehicleId: v.id, workerId: fallen.workerId });
+    }
+    if (v.heldFor && workers[v.heldFor].fallT == null) v.heldFor = null;
+    const lost = Object.keys(v.lostBands).map((id) => workers[id].name);
 
     let command = 'RUN';
     let reason = 'Path clear';
-    if (worst?.zone === 'danger') [command, reason] = ['STOP', `${worst.workerName} in path`];
-    else if (obstacle) [command, reason] = ['STOP', 'Obstacle ahead'];
-    else if (worst?.zone === 'warning') [command, reason] = ['SLOW', worst.los ? `${worst.workerName} ahead in warning zone` : `${worst.workerName} nearby, not in front`];
-    else if (Object.keys(v.faults).length) [command, reason] = ['SLOW', `Sensor problem: ${partsOf(Object.keys(v.faults)).join(', ')}`];
+    let kind = 'clear';
+    if (worst?.zone === 'danger') [command, reason, kind] = ['STOP', `${worst.workerName} ${v.heldFor === worst.workerId ? 'has fallen in its path' : 'in path'}`, 'worker'];
+    else if (v.heldFor) [command, reason, kind] = ['STOP', `${workers[v.heldFor].name} has fallen nearby`, 'fallen'];
+    else if (obstacle && v.ultrasonic <= v.envelope) [command, reason, kind] = ['STOP', 'Obstacle ahead', 'obstacle'];
+    else if (worst?.zone === 'warning') [command, reason, kind] = ['SLOW', worst.los ? `${worst.workerName} ahead in warning zone` : `${worst.workerName} nearby, not in front`, 'worker'];
+    else if (obstacle && v.ultrasonic <= v.warning) [command, reason, kind] = ['SLOW', 'Obstacle ahead', 'obstacle'];
+    else if (lost.length) [command, reason, kind] = ['SLOW', `Lost contact with ${lost.join(' and ')}'s band nearby`, 'lost'];
+    else if (Object.keys(v.faults).length) [command, reason, kind] = ['SLOW', `Sensor problem: ${partsOf(Object.keys(v.faults)).join(', ')}`, 'fault'];
     else if (worst?.zone === 'detected') reason = `${worst.workerName} in range, path clear`;
 
     v.pairs = pairs;
@@ -503,8 +542,8 @@ function evaluate(t, triggerSentAt) {
     }
     const downgrade = COMMAND_RANK[command] < COMMAND_RANK[v.command];
     if (downgrade && t - v.commandT < Z.commandHoldSec) continue;
-    if (command !== v.command) setCommand(v, command, reason, t, triggerSentAt, worst);
-    else v.reason = reason;
+    if (command !== v.command) setCommand(v, command, reason, t, triggerSentAt, worst, kind);
+    else [v.reason, v.commandT] = [reason, t];
   }
 
   for (const w of liveWorkers) {
@@ -513,7 +552,7 @@ function evaluate(t, triggerSentAt) {
     if (ALERT_RANK[alert] < ALERT_RANK[w.alert] && t - w.alertT < Z.commandHoldSec) continue;
     const reason = alert === 'NONE' ? null : `${worst.vehicleName} ${alert === 'DANGER' ? 'about to hit you' : 'approaching'}`;
     if (alert !== w.alert) setAlert(w, alert, reason, t, triggerSentAt, worst?.vehicleId);
-    else if (alert !== 'NONE') [w.alertReason, w.alertVehicleId] = [reason, worst.vehicleId];
+    else if (alert !== 'NONE') [w.alertReason, w.alertVehicleId, w.alertT] = [reason, worst.vehicleId, t];
   }
 }
 
@@ -526,12 +565,14 @@ function ingest(topic, msg) {
   const t = msg.receivedAt / 1000;
   stats.startT ??= t;
   const w = workers[msg.nodeId];
+  let pending;
   if (vehicles[msg.nodeId]) updateVehicle(vehicles[msg.nodeId], msg, t);
   else if (w) {
     const samples = updateWorker(w, msg, t);
-    if (samples) fallModel.predict(w.id, samples).then((predictions) => predictions && onPredictions(w, predictions, t));
+    if (samples) pending = fallModel.predict(w.id, samples).then((predictions) => predictions && onPredictions(w, predictions, t));
   } else return;
   evaluate(t, msg.receivedAt);
+  return pending;
 }
 
 function checkHealth(now, feedActive) {
@@ -549,13 +590,18 @@ function checkHealth(now, feedActive) {
     if (!watched(w)) continue;
     w.offline = true;
     addEvent('warning', 'band', `${w.name}: band disconnected`, elapsedSec, { workerId: w.id });
+    for (const p of w.pairs.filter((x) => ZONE_RANK[x.zone] >= ZONE_RANK.warning)) {
+      vehicles[p.vehicleId].lostBands[w.id] = true;
+      addEvent('warning', 'band', `${p.vehicleName}: lost contact with ${w.name}'s band nearby, kept slow`, elapsedSec, { vehicleId: p.vehicleId, workerId: w.id });
+    }
   }
 }
 
 function vehicleView(v) {
-  const { rssiKey, lastHarshT, batteryStart, ...view } = v;
+  const { rssiKey, lastHarshT, batteryStart, zones, ...view } = v;
   return {
     ...view,
+    lostBands: Object.keys(v.lostBands),
     online: !!v.lastSeen && !v.offline,
     problems: partsOf(Object.keys(v.faults)),
     stateTime: rounded(v.stateTime),
@@ -565,7 +611,7 @@ function vehicleView(v) {
 }
 
 function workerView(w) {
-  const { window, fallT, rssi, flagRun, pendingFall, moveSince, recoveredT, batteryStart, ...view } = w;
+  const { window, fallT, rssi, recent, estimates, flagRun, pendingFall, impactT, moveSince, recoveredT, batteryStart, ...view } = w;
   return {
     ...view,
     online: !!w.lastSeen && !w.offline,

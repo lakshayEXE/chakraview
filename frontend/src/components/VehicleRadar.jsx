@@ -7,7 +7,8 @@ const CY = 68;
 const R = 56;
 const ANGLES = { 'worker-1': 205, 'worker-2': 335, 'worker-3': 145, 'worker-4': 35 };
 
-export default function VehicleRadar({ vehicle, workers, bluetoothRange }) {
+export default function VehicleRadar({ vehicle, workers, bluetoothRange, link = true }) {
+  const Box = link ? Link : 'div';
   const scale = R / bluetoothRange;
   const ring = (d) => Math.min(d * scale, R);
   const near = vehicle.pairs.filter((p) => p.zone !== 'clear');
@@ -18,7 +19,7 @@ export default function VehicleRadar({ vehicle, workers, bluetoothRange }) {
   };
 
   return (
-    <Link to={`/vehicles/${vehicle.id}`} className="card radar-card">
+    <Box to={link ? `/vehicles/${vehicle.id}` : undefined} className="card radar-card">
       <div className="card-head">
         <h3>
           {vehicle.name}
@@ -66,6 +67,6 @@ export default function VehicleRadar({ vehicle, workers, bluetoothRange }) {
         <span>Stop {fmt(vehicle.envelope)} m · Warn {fmt(vehicle.warning)} m</span>
       </div>
       <p className="radar-reason">{vehicle.reason}</p>
-    </Link>
+    </Box>
   );
 }

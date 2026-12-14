@@ -35,4 +35,4 @@ async function predict(bandId, samples) {
   }
 }
 
-module.exports = { start, predict, isAvailable: () => available };
+module.exports = { start, check, predict, isAvailable: () => available };
