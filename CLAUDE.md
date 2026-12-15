@@ -27,7 +27,7 @@ Hard constraints:
 ## 2. Architecture
 ```
 LOCAL: ../sender/send.js (client ID CHAKRA_Sender) ──► AWS IoT Core ──► EC2 backend (client ID CHAKRA_Simulator)
-       reads ../sender/data/*.csv, 1 step / 0.5 s       chakraview/<node-id>/telemetry   engine.js → RUN/SLOW/STOP + band WARN/DANGER
+       reads ../sender/data/<pack>/*.csv, 0.5 s/step      chakraview/<node-id>/telemetry   engine.js → RUN/SLOW/STOP + band WARN/DANGER
 ESP32s later (own certs) ──────────────────────────►                                     publishes chakraview/<vehicle>/cmd
                                                                                          Socket.IO → dashboard
 ```
@@ -45,10 +45,9 @@ ESP32s later (own certs) ──────────────────�
 - `backend/src/`: `index.js` (Express + Socket.IO, `state` every 250 ms, sender session start/end, stamps `receivedAt`),
   `mqtt.js` (AWS on 443 + ALPN `x-amzn-mqtt-ca`, or local aedes broker in mock), `engine.js` (safety logic, sensor-fault checks,
   interactions, events, stats, `snapshot()`), `routes.js` (`/api/health` only).
-- `../sender/`: `send.js` (flags `--interval --loop --nodes --local`), `config.json`, `generate-data.js` (401 rows/node,
-  200 s @ 0.5 s, hidden positions + injected faults), `data/`, `certs/`, `README.md` (scenario timeline).
+- `../sender/`: see section 13 (send.js, sim/, packs/, generate-data.js, validate.js, data/<pack>/, certs/).
 - `backend/certs/AmazonRootCA1.pem`, `backend/certs/CHAKRA_Simulator/{certificate.pem.crt,private.pem.key}` (never commit/print).
-- `frontend/src/`: `pages/` (Home, Vehicle, Worker), `components/`, `context/LiveData.jsx`, `lib/format.js`, `index.css`.
+- `frontend/src/`: `pages/` (Dashboard, Overview, Vehicles, Vehicle, Workers, Worker, Incidents, Report, Equipment), `components/`, `context/LiveData.jsx`, `lib/format.js`, `index.css`.
   `VITE_API_URL` points the frontend at a remote backend. The Simulation page and CSV upload were removed.
 
 ## 4. Safety logic (engine.js)
@@ -79,7 +78,7 @@ ESP32s later (own certs) ──────────────────�
   `Vibration` badge (WARN = buzz bursts, DANGER = continuous shake + ripple) in worker list/page; radar worker dots get a ripple
   ring + shake when that worker's band vibrates because of this vehicle. Animations off under prefers-reduced-motion.
 - Data: vehicle-1 battery starts 12.892 → exactly 10% at 120 s.
-- Downgrades (vehicle command and band alert) wait `commandHoldSec` (1.5 s); upgrades immediate. Echo of `cmd` measures response time.
+- Downgrades (vehicle command and band alert) wait `commandHoldSec` (1.25 s, counted from the last stronger demand – see 13); upgrades immediate. Echo of `cmd` measures response time.
 - Hardware and simulated nodes only pair with their own `source`.
 - Activity from band |a| std over the last 100 samples (2 s @ 50 Hz; `walkStd` 0.5, `runStd` 3.5).
 - AI fall (see 9b): candidate when model score ≥ `ml.threshold` (0.2) for exactly `ml.windows` (2) windows in a row (rising edge,
@@ -97,12 +96,12 @@ ESP32s later (own certs) ──────────────────�
   a vehicle with any fault is at least SLOW. Fall clears the motion window (so the spike doesn't count as movement).
 
 ## 5. Contracts
-- CSV / hardware JSON fields – vehicle: `timestamp, ax, ay, az, gx, gy, gz, ultrasonic_distance, motor_pwm, battery` (no `speed`);
-  band: `timestamp, ax, ay, az, gx, gy, gz, battery, rssi_v1..rssi_v4`. Units m/s, m/s², rad/s, m, %, dBm. `-100`/empty = out of range.
+- CSV / hardware JSON fields – vehicle: `timestamp, x, y, heading, ax, ay, az, gx, gy, gz, ultrasonic_distance, motor_pwm, battery`
+  (no `speed`); band: `timestamp, x, y, ax, ay, az, gx, gy, gz, battery, rssi_v1..rssi_v4` (x,y map only, optional). Units m/s, m/s², rad/s, m, %, dBm. `-100`/empty = out of range.
   Band `ax..gz` are PACKED: 25 readings at 50 Hz per 0.5 s row (space-separated in CSV, JSON arrays in MQTT). Sample i gets
   `sequence_id = round(t0/20)+i`, `timestamp_ms = t0 + 20i` (t0 = row timestamp). Engine keeps the last value in `reading` + `imu_samples`.
 - MQTT: `chakraview/<node-id>/telemetry` (node → cloud, CSV fields + `nodeId, seq`);
-  `chakraview/sender/session` (`{event:"start",steps,intervalSec}` resets the engine / `{event:"end"}`);
+  `chakraview/sender/session` (`{event:"start",pack,steps,intervalSec,speed}` resets the engine / `{event:"end"}`);
   `chakraview/<vehicle-id>/cmd` (`vehicleId, action, speedLimit, reason, envelope, t, triggerSentAt`). `nodeId` falls back to topic.
 - Node IDs `vehicle-1..4`, `worker-1..4`; all `source: "simulated"` now (set vehicle-1/worker-1 to `hardware` when ESP32s join).
 - REST `/api`: `GET /health`.
@@ -111,12 +110,12 @@ ESP32s later (own certs) ──────────────────�
 
 ## 6. Dashboard design
 Minimalist light UI: white cards, hairline borders, soft tinted badges (red stop/danger, amber slow/warning, green run,
-blue vehicle, purple worker). Home: SOS banner, stat tiles (incl. band alerts), 2×2 vehicle radar cards with blue Bluetooth
+blue vehicle, purple worker). Home (2026-12-14: radar grid replaced by the factory map, see 13; radar now on the vehicle page): SOS banner, stat tiles, radar cards with blue Bluetooth
 ring + dashed blue link lines to connected bands, yellow warning ring, red stop ring (LOS worker straight ahead, others at
 fixed angles, "direction approximate"), live interactions, worker list (Vibrating badge), events. Vehicle page with
 red/yellow/blue zone bar + formulas + sparklines. Worker page shows vibration state.
 Worker page. Header pills: cloud connection, "Receiving sensor data". No Simulation page (removed). Rejected: 4×4 distance matrix.
-**Keep this look exactly (user, 2026-12-13): new pages reuse Card/StatTile/Badge/lists, no redesign, no sidebar.**
+**UI revamp (user, 2026-12-16, branch `ui-revamp`, uncommitted): "minimal, a million-dollar product, no AI slop". Left sidebar (`Sidebar.jsx`, Monitor / Fleet & people / Operations, shift + cloud status in the footer) replaces the header; landing `/` = `Dashboard.jsx` (KPI strip, incident chart, fleet + workforce rows with battery `Meter`, needs action, recent activity); the animated map lives only on `/overview` (`Overview.jsx`, was Home). Restrained light theme, colour only for status. Sidebar collapses to a 64 px icon rail (toggle button, `[` shortcut, saved in localStorage, hover labels). Dashboard chart = `ShiftChart.jsx`: running-total lines (near-misses / slowdowns / falls) + per-vehicle event lanes on one time axis, metric tabs with "+N in the last minute"; needs `stats.startT` and `stats.elapsed` (scenario seconds) from engine.js. Micro-animations: staggered rise, count-up stats, badge pop on change, list slide-in, line draw, bar/meter width transitions, skeleton loader; all off under prefers-reduced-motion. This supersedes the 2026-12-13 "keep this look, no sidebar" rule.**
 Plant-manager pages (2026-12-13), nav links in the header: Overview (`/`, + safety score tile + "Needs action" card),
 Vehicles (`/vehicles` fleet table), Workers (`/workers` workforce table), Incidents (`/incidents`: type chips, severity and
 node selects, CSV export), Shift report (`/report`: score, timeline stacked bars, by vehicle / by worker, print),
@@ -146,7 +145,7 @@ Chart palette validated with the dataviz validator (danger/warning/worker pass C
 - DynamoDB `chakraview_telemetry` (`nodeId` S + `sentAt` N) + IoT Rule `SELECT * FROM 'chakraview/+/telemetry'` – planned.
 
 ## 9. Status
-- Sender → local broker → backend → dashboard tested end to end (2026-12-10): all scenarios in `../sender/README.md` fire.
+- Sender → local broker → backend → dashboard tested end to end (2026-12-10). Since 2026-12-14 scenarios are packs, see 13.
 - Not yet tested: sender → real AWS IoT Core from the lab network (proxy risk), and redeploy of the new backend to EC2.
 - **Solved (2026-12-10):** the AWS IoT connection failures were caused by the lab proxy/network, not the certificate.
   The backend on EC2 connects to AWS IoT fine. Old symptoms for reference: laptop couldn't connect to AWS IoT (8883 → ETIMEDOUT; 443+ALPN → ECONNRESET, also on phone hotspot;
@@ -187,3 +186,124 @@ Each ESP32 has its own cert, client ID = Thing name, same policy. Band: MPU6050 
 
 ## 12. Next steps
 1. ~~EC2 deploy + AWS connection~~ done. 2. Delete S3 zip, turn off IoT CloudWatch logging. 3. DynamoDB + IoT Rule (+ history view). 4. Rotate cert. 5. Connect real ESP32s. 6. Elastic IP, GitHub.
+
+## 13. Factory map, scenario packs, new rules (2026-12-14/15)
+
+### Goal (user)
+Overview is a bird's-eye view of the factory with 4 vehicles + 4 workers, and vehicle and worker behaviour must be
+CONSISTENT with what the dashboard decides (a vehicle the dashboard stops really stops in the data; workers react to their
+band). x,y are only for drawing the map; safety decisions still use only Bluetooth RSSI + ultrasonic (+ IMU for falls).
+
+### Floor (`backend/config.json` → `floor`, sent to the dashboard as `settings.floor`)
+40 × 26 m, origin top-left, y down. Walkway y 0–3, Charging [34,0,6,3], Loading dock y 23–26.
+Racks [8,3,24,2], [8,8,24,2], [8,13,24,2], [8,18,24,2]. Aisle centre lines A 6.5, B 11.5, C 16.5, D 21.5.
+Rack-face picking spots: A 5.4/7.6, B 10.4/12.6, C 15.4/17.6, D 20.4/22.6. Vehicles shuttle x 7 ↔ 33 in their own aisle
+(vehicle-1 A … vehicle-4 D), U-turn = 2 ticks of +90°. Pedestrian lanes x 1.2 and 38.8, walkway y 1.5, dock y 24.8,
+charger (37, 1.5). heading in degrees: 0 = +x, 90 = +y (down).
+
+### CSV columns (now)
+- Vehicle: `timestamp,x,y,heading,ax,ay,az,gx,gy,gz,ultrasonic_distance,motor_pwm,battery`
+- Worker: `timestamp,x,y,ax,ay,az,gx,gy,gz,battery,rssi_v1,rssi_v2,rssi_v3,rssi_v4` (ax..gz = 25 packed samples at 50 Hz)
+- Engine stores `pos {x,y,heading}` per node (`position(msg)`); missing x,y → node simply not drawn on the map.
+
+### Sender folder (`/Users/lakshay/Downloads/chakraview-v3/sender/`, NOT in git, never on EC2)
+- `send.js`: `npm run local -- <pack>` (local broker) / `npm start -- <pack>` (AWS IoT Core). Pack = first positional
+  arg or `--pack`, default `normal`; reads `data/<pack>/*.csv`. Flags: `--local --url <mqtt url> --interval --loop
+  --nodes --speed N`. Session start message carries `pack` and `speed`.
+- `--speed N` (added 2026-12-15): sends N× faster; backend `index.js` scales its clock (`simNow()`: `receivedAt` and
+  `checkHealth` use scenario time) during the session so hold timers/hysteresis stay correct. Verified: `normal` at 2× gives
+  the same 11 events at the same scenario times. Above ~3× map motion looks jumpy (CSS transitions are 0.5 s).
+- `lib/rows.js` (`loadTicks`, `toMessage`), `lib/backend.js` (requires `../chakraview-v3/backend/src/{config,engine,
+  fall-model}`, `T0` = 2026-12-14 10:00:00, `stamp`).
+- `sim/world.js` – closed-loop factory simulation, 0.5 s ticks:
+  - Vehicles: cruise 1.2 m/s, obey the engine's command on the next tick (SLOW 50%, STOP decel 2.6, normal decel 1.0,
+    accel 0.8, `sudden` 2.4). Plan events `{at, cruise, sudden}`, `{at, park}`, `{at, charge}`; `faults` (`set` fields /
+    `drop` = silent → on-device fail-safe STOP).
+  - Workers: plan steps walk, run (3 m/s), wait, until, do (activity clip), fall, stepIn, lead, standAhead, approach, follow,
+    afterPass, waitAlert, bandDies. Focused steps (fall, do, bandDies, stepIn, lead, approach, standAhead, follow,
+    waitAlert, afterPass) don't react to alerts. Otherwise after ≥1 s of band alert, a worker in the vehicle corridor
+    (ahead > −0.5 m, |lateral| < 1.0 m) steps aside to 1.35 m; leaves when alert NONE ≥1 s or the vehicle is yielding.
+    `ignore: [[from,to]]` disables reactions. Runs slow to walking for the last 1.5 m, and the IMU shows walking steps for
+    1.5 s after running (no instant 3 m/s → still). `follow` ends when the vehicle starts a U-turn. `lead` triggers only
+    when the vehicle is between (within − 3) and within metres behind.
+  - RSSI = −59 − 22·log10(d) − 8 dB per rack crossed (Liang–Barsky) + noise ±2.5; lying worker −6 dB; clamp ≥ −100;
+    −100 beyond 15 m. Ultrasonic = narrow corridor (lateral ≤ 0.5 + 0.08·ahead + r·0.5), capped at 4 m; fallen workers seen 50%.
+- `sim/imu.js` – real WEDA-FALL clips (test subjects U05 U08 U11 U27 U28; D01 walk, D02 run, D04 sit, D06 crouch, D07 stumble,
+  D08 jump, D09 table, F01/F03 falls); still periods continue the last wrist orientation.
+- `generate-data.js` – runs each pack through the REAL engine + ML service (needs ML running; `ML_URL` env), writes
+  `data/<pack>/<node>.csv` (401 rows, 200 s). `--events` prints the event timeline; positional args pick packs.
+- `validate.js` – replays packs through engine + ML, checks each pack's `expect` list, writes `data/TEST-REPORT.md`.
+- `packs/*.js` (+ `checks.js` helpers: event, noEvent, lasts, never, sometime, changes, all, pair). 5 packs:
+  - `normal` (seed 101): free running, in range but far, yellow zone (slow), red zone stop at ~65 s + resume, no false falls.
+  - `abnormal` (202): sudden approach stop 32 s, harsh acceleration 40 s (after a short park), worker kept in yellow 33–51 s,
+    worker stays in red 96–127 s, pallet obstacle slow→stop ~118–120 s, fall 165 s, band battery low 100 s.
+  - `extreme` (303): sudden red zone 8 s, two vehicles near one worker 15–16 s, surrounded vehicle 41 s, fall in front of
+    vehicle 84 s (vehicle held) + SOS 94 s, max-speed obstacle 115 s, all 4 vehicles busy ~161 s, two falls 185 s.
+  - `edge` (404): zone boundary (no flicker), noisy BLE, brief signal block (bad news fast/good news slow), worker leads /
+    follows vehicle, worker behind rack ignored, crouch/stumble/jump/run/table (no false fall), long sit, leaves range.
+  - `faults` (505): ultrasonic empty / −1 / 99.9, band IMU 'ERR', RSSI +12 dBm (fault) vs −95 (out of range, not fault),
+    vehicle-4 drops 100–115 s, band battery low, band dies next to vehicle-2 (kept slow), vehicle-1 battery critical → charger.
+- Result (2026-12-15, warningTime 1): **41/42 pass**. Known FAIL: edge "bends/stumbles/jumps/runs/table" – worker-4 flagged
+  as fallen once (~29.5 s, jump straight into a sprint). This is a limit of the user's ML model at 0.2; the user accepted
+  reporting it as a known limitation instead of tuning the data to hide it.
+- Old top-level `sender/data/*.csv` (pre-pack dataset, no x,y) still exist – to be deleted.
+
+### Engine changes (backend/src/engine.js, config.json)
+- Decision order per vehicle: danger → STOP (reason "has fallen in its path" if held) · `heldFor` (fallen worker in its
+  warning/danger zone) → STOP, event type `hold` · obstacle ≤ envelope → STOP "Obstacle ahead" · warning → SLOW ·
+  obstacle ≤ warning → SLOW · `lostBands` → SLOW "Lost contact with X's band nearby" · sensor faults → SLOW · else RUN.
+- LOS worker = the one whose RSSI estimate best matches the ultrasonic (within losTolerance); no match + reading = obstacle.
+- Bad news fast, good news slow: asymmetric RSSI smoothing (`rssiSmoothing` closer 0.7 / further 0.35), sliding-min
+  distance over `goodNewsSec` 2.25, zone hysteresis 0.3 m, `commandHoldSec` 1.25. The hold now counts from the LAST time
+  the stronger command/alert was demanded (commandT / alertT refreshed while unchanged) – fixes a vehicle creeping up to a
+  fallen worker when LOS flickered.
+- Band lost near a vehicle: on band offline, every vehicle with that worker in warning/danger gets `lostBands[w]` and an
+  event "<Vehicle>: lost contact with <Worker>'s band nearby, kept slow" (type `band`); cleared when the band is back.
+- `warningTime` 1 (was 2) → smaller slow-down zones (≈3.3 m at 1.2 m/s). User asked for this.
+- AI fall now = model score ≥ 0.2 for 2 windows (unchanged, user's choice) AND an impact |a| ≥ `worker.fallImpact` 20 m/s²
+  within `fallImpactSec` 1.5 s before, AND 2 s stillness within `fallConfirmSec` 5 s (was 3; F03 clips keep moving ~3 s
+  after impact). Real falls peak 32–57 m/s² right before the flag; walk→stop false alarms peak ~14.
+- `ingest` returns the ML prediction promise (generator/validator await it); `fall-model.js` exports `check`.
+- index.js: feed carries `pack`; settings carries `floor`; `simNow()` clock for `--speed`.
+
+### Dashboard
+- `components/FloorMap.jsx` (SVG from `settings.floor`): racks/areas/aisles; vehicles = body + arrow (colour by command,
+  grey offline), concentric red stop circle (envelope) inside orange slow-down circle (warning) – outlines when idle, filled
+  when a worker is inside / vehicle stopped; workers = dots (orange/red when band vibrates, red "!" when fallen, dashed when
+  offline) with ripple; dashed links vehicle↔worker in warning/danger; 0.5 s CSS transitions, unwrapped rotation; hover card
+  (vehicle: status, reason, speed, allowed %, acceleration, battery, zone sizes, nearby workers; worker: activity, band,
+  battery); click → detail page; `focus` prop dims unrelated nodes; `compact` hides the legend.
+- Home: "Factory floor" card replaces the radar grid (map max-height 66vh). Vehicle page: VehicleRadar (`link={false}`) +
+  mini map side by side. Worker page: mini map beside "Nearby vehicles" + "Shift summary".
+- `typeLabel.hold`; NeedsAction lists vehicles held for a fallen worker and vehicles slowed for a lost band.
+
+### Running
+- Local: `ml/.venv/bin/python ml/service.py` (local venv = Python 3.11, created 2026-12-15) · `cd backend && npm run mock`
+  (:3000 + broker :1883; also serves `frontend/dist`) · `cd frontend && npm run dev` (:5173) ·
+  `cd ../sender && npm run local -- <pack> [--speed 2]`.
+- EC2: `cd ~/chakraview-v3 && ./deploy.sh`; laptop: `npm start -- <pack>` (needs a network that resolves the AWS endpoint –
+  the lab network gives ENOTFOUND; use a hotspot). Stop the local backend and the old backup instance first (one
+  `CHAKRA_Simulator` connection only).
+- Pushed: `ecd623d` (map + rules), `6557cb3` (`--speed`). User deploys on EC2 themselves.
+- Claude's test setup (don't disturb the user's :3000/:1883/:5173/:8001): test backend on 3100 + broker 1884
+  (config override script), ML on 8101.
+
+### Open work
+1. Fail-safe handling for the teacher's fault table (proposed, waiting for the user's go-ahead):
+   BLE lost near vehicle → STOP (now SLOW); ultrasonic not responding → STOP (now SLOW); backend re-sends each vehicle's
+   command every 1 s with an expiry so the ESP32 can stop when commands expire (EC2 crash / AWS IoT down / Wi-Fi down →
+   ESP32 watchdog stops after 2–3 s without a fresh command – firmware task for the hardware team); RDS is not used in this
+   version (safety runs in memory; if a DB is added: catch write errors, keep safety running, show "History not being
+   saved"). Add matching checks to the `faults` pack.
+2. Update README.md and `../sender/README.md` (packs, map, x,y columns, rules, `--speed`, validate.js); add a `validate`
+   npm script in sender.
+3. Delete old top-level `sender/data/*.csv`.
+4. Not implemented (user did not choose them): "dropped band" and "unknown device" rules.
+
+### User preferences (keep)
+- Plan first for big changes; when the user says "fast", stop tuning and ship. Ask before commit/push (user then says
+  "push it"); commit to `main` (EC2 pulls `main`).
+- Simple code, no extra comments, all thresholds in `backend/config.json`.
+- Keep the current UI look; plant-manager language only; no technical internals on the dashboard.
+- Never commit/print certs or keys. CSVs stay local (teacher's rule). Delete S3 zips/presigned files after use.
+- Be honest in the test report (known failures stay visible).

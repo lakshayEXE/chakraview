@@ -12,7 +12,7 @@ import StateBar from '../components/StateBar';
 import ZoneBar from '../components/ZoneBar';
 import FloorMap from '../components/FloorMap';
 import VehicleRadar from '../components/VehicleRadar';
-import { commandTone, fmt, minutes, percent, seconds } from '../lib/format';
+import { commandLabel, commandTone, fmt, minutes, percent, seconds } from '../lib/format';
 import { stateParts, timeLost } from './Vehicles';
 
 export default function Vehicle() {
@@ -39,7 +39,7 @@ export default function Vehicle() {
           </h1>
           <p className="muted">{v.online ? v.reason : 'No live data'}</p>
         </div>
-        <Badge tone={v.online ? commandTone[v.command] : 'neutral'}>{v.online ? v.command : 'OFFLINE'}</Badge>
+        <Badge tone={v.online ? commandTone[v.command] : 'neutral'}>{v.online ? commandLabel[v.command] : 'Offline'}</Badge>
       </div>
 
       <div className="stats">

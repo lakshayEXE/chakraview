@@ -564,6 +564,7 @@ function ingest(topic, msg) {
   msg.nodeId = msg.nodeId ?? topic.split('/')[1];
   const t = msg.receivedAt / 1000;
   stats.startT ??= t;
+  stats.lastT = t;
   const w = workers[msg.nodeId];
   let pending;
   if (vehicles[msg.nodeId]) updateVehicle(vehicles[msg.nodeId], msg, t);
@@ -648,6 +649,8 @@ function snapshot() {
       faults: stats.faults,
       score: Math.max(0, 100 - stats.nearMisses * R.score.nearMiss - stats.falls * R.score.fall - stats.sos * R.score.sos),
       timeline: stats.timeline,
+      startT: stats.startT,
+      elapsed: stats.startT == null ? 0 : round(stats.lastT - stats.startT, 1),
       avgResponseMs: times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null,
     },
   };

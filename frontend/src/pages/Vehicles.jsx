@@ -5,7 +5,7 @@ import Card from '../components/Card';
 import Loading from '../components/Loading';
 import StatTile from '../components/StatTile';
 import StateBar from '../components/StateBar';
-import { away, commandTone, fmt, minutes, nearest, percent, seconds } from '../lib/format';
+import { away, commandLabel, commandTone, fmt, minutes, nearest, percent, seconds } from '../lib/format';
 
 export const stateParts = (v) => [
   { label: 'Running', value: v.stateTime.RUN, tone: 'success' },
@@ -68,7 +68,7 @@ export default function Vehicles() {
                       <Link to={`/vehicles/${v.id}`}>{v.name}</Link>
                       {v.source === 'hardware' && <span className="tag">Hardware</span>}
                     </td>
-                    <td><Badge tone={v.online ? commandTone[v.command] : 'neutral'}>{v.online ? v.command : 'OFFLINE'}</Badge></td>
+                    <td><Badge tone={v.online ? commandTone[v.command] : 'neutral'}>{v.online ? commandLabel[v.command] : 'Offline'}</Badge></td>
                     <td className="muted wrap">{v.online ? v.reason : 'No live data'}</td>
                     <td className="num">{fmt(v.speed)} m/s</td>
                     <td className={`num ${v.lowBattery ? 'text-danger' : ''}`}>

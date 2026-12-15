@@ -7,7 +7,7 @@ import TimelineChart from '../components/TimelineChart';
 import { clock, fmt, scoreLabel, scoreTone, seconds } from '../lib/format';
 import { timeLost } from './Vehicles';
 
-const SERIES = [
+export const SERIES = [
   { key: 'nearMisses', label: 'Near-misses', tone: 'danger' },
   { key: 'slowdowns', label: 'Slowdowns', tone: 'warning' },
   { key: 'falls', label: 'Falls', tone: 'worker' },
@@ -19,7 +19,6 @@ export default function Report() {
   const { vehicles, workers, stats, feed, settings } = state;
   const { report } = settings;
   const tone = scoreTone(stats.score, report);
-  const duration = feed.startedAt ? ((feed.endedAt ?? Date.now()) - feed.startedAt) / 1000 : null;
 
   return (
     <div className="page">
@@ -28,7 +27,7 @@ export default function Report() {
           <h1>Shift report</h1>
           <p className="muted">
             {feed.startedAt
-              ? `Started ${clock(feed.startedAt)} · ${feed.active ? 'in progress' : `ended ${clock(feed.endedAt)}`} · ${seconds(duration)}`
+              ? `Started ${clock(feed.startedAt)} · ${feed.active ? 'in progress' : `ended ${clock(feed.endedAt)}`} · ${seconds(stats.elapsed)}`
               : 'No shift data yet'}
           </p>
         </div>

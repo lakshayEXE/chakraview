@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import Badge from './Badge';
-import { commandTone, fmt, percent, shortName } from '../lib/format';
+import { commandLabel, commandTone, fmt, percent, shortName } from '../lib/format';
 
 const CX = 100;
 const CY = 68;
@@ -12,7 +12,7 @@ export default function VehicleRadar({ vehicle, workers, bluetoothRange, link = 
   const scale = R / bluetoothRange;
   const ring = (d) => Math.min(d * scale, R);
   const near = vehicle.pairs.filter((p) => p.zone !== 'clear');
-  const status = vehicle.online ? vehicle.command : 'OFFLINE';
+  const status = vehicle.online ? commandLabel[vehicle.command] : 'Offline';
   const vibrating = (id) => {
     const w = workers.find((x) => x.id === id);
     return w && w.alert !== 'NONE' && w.alertVehicleId === vehicle.id ? w.alert.toLowerCase() : null;

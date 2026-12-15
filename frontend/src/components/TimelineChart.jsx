@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { mmss } from '../lib/format';
 
-const WIDTH = 1240;
-const HEIGHT = 220;
 const PAD = { top: 12, right: 8, bottom: 22, left: 28 };
 const GAP = 2;
 
@@ -11,19 +9,19 @@ function topRounded(x, y, w, h, r) {
   return `M${x},${y + h} V${y + rr} Q${x},${y} ${x + rr},${y} H${x + w - rr} Q${x + w},${y} ${x + w},${y + rr} V${y + h} Z`;
 }
 
-export default function TimelineChart({ buckets, bucketSec, series }) {
+export default function TimelineChart({ buckets, bucketSec, series, width: WIDTH = 1240, height: HEIGHT = 220 }) {
   const [hover, setHover] = useState(null);
   if (!buckets.length) return <div className="spark-empty" style={{ height: HEIGHT }}>Waiting for data</div>;
 
   const totals = buckets.map((b) => series.reduce((sum, s) => sum + b[s.key], 0));
-  const max = Math.max(2, ...totals);
+  const max = Math.ceil(Math.max(2, ...totals) / 2) * 2;
   const plotW = WIDTH - PAD.left - PAD.right;
   const plotH = HEIGHT - PAD.top - PAD.bottom;
   const slot = plotW / buckets.length;
   const barW = Math.max(2, Math.min(36, slot * 0.6));
   const y = (v) => PAD.top + plotH - (v / max) * plotH;
   const labelEvery = Math.ceil(buckets.length / 8);
-  const ticks = [0, Math.round(max / 2), max];
+  const ticks = [0, max / 2, max];
 
   return (
     <div className="chart">

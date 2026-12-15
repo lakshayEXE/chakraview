@@ -1,3 +1,3 @@
 export default function Badge({ tone = 'neutral', children }) {
-  return <span className={`badge badge-${tone}`}>{children}</span>;
+  return <span key={`${tone}-${typeof children === 'string' ? children : ''}`} className={`badge badge-${tone}`}>{children}</span>;
 }

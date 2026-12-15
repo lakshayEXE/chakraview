@@ -19,6 +19,7 @@ export function ago(at) {
 export const shortName = (name) => name.replace('Worker ', 'W').replace('Vehicle ', 'V');
 
 export const commandTone = { RUN: 'success', SLOW: 'warning', STOP: 'danger' };
+export const commandLabel = { RUN: 'Running', SLOW: 'Slowed', STOP: 'Stopped' };
 export const zoneTone = { clear: 'neutral', detected: 'accent', warning: 'warning', danger: 'danger' };
 export const zoneLabel = { clear: 'Out of range', detected: 'In range', warning: 'Warning zone', danger: 'Danger zone' };
 export const alertTone = { NONE: 'neutral', WARN: 'warning', DANGER: 'danger' };
