@@ -8,7 +8,8 @@ import Loading from '../components/Loading';
 import Meter from '../components/Meter';
 import NeedsAction, { actionItems } from '../components/NeedsAction';
 import StatTile from '../components/StatTile';
-import ShiftChart from '../components/ShiftChart';
+import TimelineChart from '../components/TimelineChart';
+import { SERIES } from './Report';
 import { activityLabel, activityTone, clock, commandLabel, commandTone, fmt, scoreLabel, scoreTone, seconds } from '../lib/format';
 import { timeLost } from './Vehicles';
 
@@ -56,8 +57,8 @@ export default function Dashboard() {
 
       <div className="dash-grid">
         <div className="dash-main">
-          <Card title="Safety activity" action={<span className="muted small">Running total this shift · where it happened</span>}>
-            <ShiftChart stats={stats} events={events} vehicles={vehicles} bucketSec={settings.report.bucketSec} live={feed.active} />
+          <Card title="Incidents over the shift">
+            <TimelineChart buckets={stats.timeline} bucketSec={settings.report.bucketSec} series={SERIES} />
           </Card>
 
           <div className="grid-2">

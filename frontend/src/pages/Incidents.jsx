@@ -4,6 +4,7 @@ import { useLiveData } from '../context/LiveData';
 import Badge from '../components/Badge';
 import Card from '../components/Card';
 import Loading from '../components/Loading';
+import Pager from '../components/Pager';
 import StatTile from '../components/StatTile';
 import { clock, levelLabel, levelTone, mmss, typeLabel } from '../lib/format';
 
@@ -17,10 +18,10 @@ const TYPES = [
 ];
 const LEVELS = [['all', 'Any severity'], ['danger', 'Critical'], ['warning', 'Warning'], ['info', 'Info']];
 
-function download(rows, startedAt) {
+function download(rows, startT) {
   const head = ['time', 'shift_time', 'severity', 'type', 'description', 'vehicle', 'worker'];
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lines = rows.map((e) => [clock(e.at), startedAt ? mmss((e.at - startedAt) / 1000) : '', levelLabel[e.level], typeLabel[e.type] ?? e.type, e.text, e.vehicleId, e.workerId].map(cell).join(','));
+  const lines = rows.map((e) => [clock(e.at), startT != null ? mmss(e.t - startT) : '', levelLabel[e.level], typeLabel[e.type] ?? e.type, e.text, e.vehicleId, e.workerId].map(cell).join(','));
   const url = URL.createObjectURL(new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: 'chakraview-incidents.csv' });
   a.click();
@@ -32,12 +33,19 @@ export default function Incidents() {
   const [type, setType] = useState('all');
   const [level, setLevel] = useState('all');
   const [node, setNode] = useState('all');
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(25);
   if (!state) return <Loading />;
-  const { events, vehicles, workers, feed } = state;
+  const { events, vehicles, workers, stats } = state;
   const names = Object.fromEntries([...vehicles, ...workers].map((n) => [n.id, n.name]));
   const match = TYPES.find(([key]) => key === type)[2];
   const rows = events.filter((e) => match(e) && (level === 'all' || e.level === level) && (node === 'all' || e.vehicleId === node || e.workerId === node));
   const count = (fn) => events.filter(fn).length;
+  const current = Math.min(page, Math.max(1, Math.ceil(rows.length / size)));
+  const shown = rows.slice((current - 1) * size, current * size);
+  const filter = (set) => (value) => { set(value); setPage(1); };
+  const filtered = type !== 'all' || level !== 'all' || node !== 'all';
+  const clear = () => { setType('all'); setLevel('all'); setNode('all'); setPage(1); };
 
   return (
     <div className="page">
@@ -46,7 +54,7 @@ export default function Incidents() {
           <h1>Incidents</h1>
           <p className="muted">Everything that happened during this shift</p>
         </div>
-        <button onClick={() => download(rows, feed.startedAt)} disabled={!rows.length}>Export CSV</button>
+        <button onClick={() => download(rows, stats.startT)} disabled={!rows.length}>Export CSV</button>
       </div>
 
       <div className="stats">
@@ -61,15 +69,18 @@ export default function Incidents() {
       <Card>
         <div className="filters">
           <div className="chips">
-            {TYPES.map(([key, label]) => (
-              <button key={key} className={type === key ? 'chip active' : 'chip'} onClick={() => setType(key)}>{label}</button>
+            {TYPES.map(([key, label, fn]) => (
+              <button key={key} className={type === key ? 'chip active' : 'chip'} onClick={() => filter(setType)(key)}>
+                {label}<em className="chip-count">{count(fn)}</em>
+              </button>
             ))}
           </div>
           <div className="chips">
-            <select value={level} onChange={(e) => setLevel(e.target.value)}>
+            {filtered && <button className="chip" onClick={clear}>Clear filters</button>}
+            <select value={level} onChange={(e) => filter(setLevel)(e.target.value)}>
               {LEVELS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
-            <select value={node} onChange={(e) => setNode(e.target.value)}>
+            <select value={node} onChange={(e) => filter(setNode)(e.target.value)}>
               <option value="all">All vehicles and workers</option>
               {[...vehicles, ...workers].map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
             </select>
@@ -77,34 +88,37 @@ export default function Incidents() {
         </div>
 
         {rows.length ? (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Shift time</th>
-                  <th>Severity</th>
-                  <th>Type</th>
-                  <th>What happened</th>
-                  <th>Vehicle</th>
-                  <th>Worker</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((e) => (
-                  <tr key={`${e.id}-${e.at}`} className={`row-${levelTone[e.level]}`}>
-                    <td className="muted">{clock(e.at)}</td>
-                    <td className="muted">{feed.startedAt ? mmss((e.at - feed.startedAt) / 1000) : '–'}</td>
-                    <td><Badge tone={levelTone[e.level]}>{levelLabel[e.level]}</Badge></td>
-                    <td>{typeLabel[e.type] ?? e.type}</td>
-                    <td className="wrap">{e.text}</td>
-                    <td>{e.vehicleId ? <Link to={`/vehicles/${e.vehicleId}`}>{names[e.vehicleId]}</Link> : <span className="muted">–</span>}</td>
-                    <td>{e.workerId ? <Link to={`/workers/${e.workerId}`}>{names[e.workerId]}</Link> : <span className="muted">–</span>}</td>
+          <>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Shift time</th>
+                    <th>Severity</th>
+                    <th>Type</th>
+                    <th>What happened</th>
+                    <th>Vehicle</th>
+                    <th>Worker</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {shown.map((e) => (
+                    <tr key={`${e.id}-${e.at}`} className={`row-${levelTone[e.level]}`}>
+                      <td className="muted">{clock(e.at)}</td>
+                      <td className="muted">{stats.startT != null ? mmss(e.t - stats.startT) : '–'}</td>
+                      <td><Badge tone={levelTone[e.level]}>{levelLabel[e.level]}</Badge></td>
+                      <td>{typeLabel[e.type] ?? e.type}</td>
+                      <td className="wrap">{e.text}</td>
+                      <td>{e.vehicleId ? <Link to={`/vehicles/${e.vehicleId}`}>{names[e.vehicleId]}</Link> : <span className="muted">–</span>}</td>
+                      <td>{e.workerId ? <Link to={`/workers/${e.workerId}`}>{names[e.workerId]}</Link> : <span className="muted">–</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pager page={current} size={size} total={rows.length} onPage={setPage} onSize={filter(setSize)} />
+          </>
         ) : (
           <p className="empty">No incidents match these filters</p>
         )}

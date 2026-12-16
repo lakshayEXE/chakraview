@@ -43,7 +43,7 @@ export default function Report() {
         <StatTile label="Equipment problems" value={stats.faults} tone={stats.faults ? 'warning' : undefined} sub="Sensors not working" />
       </div>
 
-      <Card title="Incidents over the shift" action={<span className="muted small">{report.bucketSec} s per bar</span>}>
+      <Card title="Incidents over the shift">
         <TimelineChart buckets={stats.timeline} bucketSec={report.bucketSec} series={SERIES} />
       </Card>
 

@@ -1,77 +1,106 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { mmss } from '../lib/format';
 
-const PAD = { top: 12, right: 8, bottom: 22, left: 28 };
+const PAD = { top: 12, right: 12, bottom: 28, left: 32 };
 const GAP = 2;
+const MAX_BARS = 30;
 
 function topRounded(x, y, w, h, r) {
   const rr = Math.min(r, h, w / 2);
   return `M${x},${y + h} V${y + rr} Q${x},${y} ${x + rr},${y} H${x + w - rr} Q${x + w},${y} ${x + w},${y + rr} V${y + h} Z`;
 }
 
-export default function TimelineChart({ buckets, bucketSec, series, width: WIDTH = 1240, height: HEIGHT = 220 }) {
-  const [hover, setHover] = useState(null);
-  if (!buckets.length) return <div className="spark-empty" style={{ height: HEIGHT }}>Waiting for data</div>;
+function useWidth() {
+  const ref = useRef(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width];
+}
 
-  const totals = buckets.map((b) => series.reduce((sum, s) => sum + b[s.key], 0));
-  const max = Math.ceil(Math.max(2, ...totals) / 2) * 2;
-  const plotW = WIDTH - PAD.left - PAD.right;
-  const plotH = HEIGHT - PAD.top - PAD.bottom;
-  const slot = plotW / buckets.length;
-  const barW = Math.max(2, Math.min(36, slot * 0.6));
+export default function TimelineChart({ buckets, bucketSec, series, minSlots = 20, height = 240 }) {
+  const [ref, W] = useWidth();
+  const [hover, setHover] = useState(null);
+
+  const group = Math.ceil(Math.max(buckets.length, minSlots) / MAX_BARS);
+  const size = bucketSec * group;
+  const bins = [];
+  buckets.forEach((b, i) => {
+    const bin = (bins[Math.floor(i / group)] ??= Object.fromEntries(series.map((s) => [s.key, 0])));
+    series.forEach((s) => { bin[s.key] += b[s.key]; });
+  });
+  const slots = Math.max(bins.length, Math.ceil(minSlots / group));
+  const totals = bins.map((b) => series.reduce((sum, s) => sum + b[s.key], 0));
+  const step = Math.ceil(Math.max(4, ...totals) / 4);
+  const ticks = [0, 1, 2, 3, 4].map((i) => i * step);
+  const max = step * 4;
+
+  const plotW = Math.max(1, W - PAD.left - PAD.right);
+  const plotH = height - PAD.top - PAD.bottom;
+  const slot = plotW / slots;
+  const barW = Math.max(3, Math.min(28, slot * 0.62));
   const y = (v) => PAD.top + plotH - (v / max) * plotH;
-  const labelEvery = Math.ceil(buckets.length / 8);
-  const ticks = [0, max / 2, max];
+  const labelEvery = Math.ceil(slots / 7);
+  const sums = series.map((s) => bins.reduce((sum, b) => sum + b[s.key], 0));
 
   return (
     <div className="chart">
       <div className="chart-legend">
-        {series.map((s) => (
+        {series.map((s, i) => (
           <span key={s.key}>
             <i className={`swatch fill-${s.tone}`} />
-            {s.label} {buckets.reduce((sum, b) => sum + b[s.key], 0)}
+            {s.label} <strong>{sums[i]}</strong>
           </span>
         ))}
+        <span className="chart-note">Each bar = {size} s</span>
       </div>
-      <div className="chart-plot">
-        <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Incidents over the shift">
-          {ticks.map((t) => (
-            <g key={t}>
-              <line x1={PAD.left} x2={WIDTH - PAD.right} y1={y(t)} y2={y(t)} className={t ? 'chart-grid' : 'chart-base'} />
-              <text x={PAD.left - 6} y={y(t) + 3} className="chart-tick" textAnchor="end">{t}</text>
-            </g>
-          ))}
-          {buckets.map((b, i) => {
-            const x = PAD.left + i * slot + (slot - barW) / 2;
-            const shown = series.filter((s) => b[s.key] > 0);
-            let base = 0;
-            return (
-              <g key={i} className={hover === i ? 'chart-col active' : 'chart-col'} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
-                <rect x={PAD.left + i * slot} y={PAD.top} width={slot} height={plotH} className="chart-hit" />
-                {shown.map((s, j) => {
-                  const top = y(base + b[s.key]);
-                  const bottom = y(base);
-                  base += b[s.key];
-                  const h = Math.max(bottom - top - (j ? GAP : 0), 1);
-                  const yTop = bottom - (j ? GAP : 0) - h;
-                  return j === shown.length - 1
-                    ? <path key={s.key} d={topRounded(x, yTop, barW, h, 4)} className={`fill-${s.tone}`} />
-                    : <rect key={s.key} x={x} y={yTop} width={barW} height={h} className={`fill-${s.tone}`} />;
-                })}
-                {i % labelEvery === 0 && <text x={x + barW / 2} y={HEIGHT - 6} className="chart-tick" textAnchor="middle">{mmss(i * bucketSec)}</text>}
+      <div className="chart-plot" ref={ref} style={{ height }}>
+        {!buckets.length ? (
+          <div className="spark-empty" style={{ height }}>Waiting for the shift to start</div>
+        ) : W > 0 && (
+          <svg width={W} height={height} role="img" aria-label={`Incidents per ${size} seconds this shift`}>
+            {ticks.map((t) => (
+              <g key={t}>
+                <line x1={PAD.left} x2={PAD.left + plotW} y1={y(t)} y2={y(t)} className={t ? 'chart-grid' : 'chart-base'} />
+                <text x={PAD.left - 8} y={y(t) + 3.5} className="chart-tick" textAnchor="end">{t}</text>
               </g>
-            );
-          })}
-        </svg>
-        {hover != null && (
-          <div className={hover > buckets.length / 2 ? 'chart-tip flip' : 'chart-tip'} style={{ left: `${((PAD.left + (hover + 0.5) * slot) / WIDTH) * 100}%` }}>
-            <strong>{mmss(hover * bucketSec)}–{mmss((hover + 1) * bucketSec)}</strong>
-            {series.map((s) => (
+            ))}
+            {Array.from({ length: slots + 1 }, (_, i) => i).filter((i) => i % labelEvery === 0).map((i) => (
+              <text key={i} x={PAD.left + i * slot} y={height - 8} className="chart-tick" textAnchor={i ? (i === slots ? 'end' : 'middle') : 'start'}>{mmss(i * size)}</text>
+            ))}
+            {bins.map((b, i) => {
+              const x = PAD.left + i * slot + (slot - barW) / 2;
+              const shown = series.filter((s) => b[s.key] > 0);
+              let base = 0;
+              return (
+                <g key={i} className={hover === i ? 'chart-col active' : 'chart-col'} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+                  <rect x={PAD.left + i * slot} y={PAD.top} width={slot} height={plotH} className="chart-hit" />
+                  {shown.map((s, j) => {
+                    const top = y(base + b[s.key]);
+                    const bottom = y(base) - (j ? GAP : 0);
+                    base += b[s.key];
+                    const h = Math.max(bottom - top, 1);
+                    return j === shown.length - 1
+                      ? <path key={s.key} d={topRounded(x, bottom - h, barW, h, 4)} className={`fill-${s.tone}`} />
+                      : <rect key={s.key} x={x} y={bottom - h} width={barW} height={h} className={`fill-${s.tone}`} />;
+                  })}
+                </g>
+              );
+            })}
+          </svg>
+        )}
+        {hover != null && bins[hover] && (
+          <div className={hover > slots / 2 ? 'chart-tip flip' : 'chart-tip'} style={{ left: PAD.left + (hover + 0.5) * slot }}>
+            <strong>{mmss(hover * size)} – {mmss((hover + 1) * size)}</strong>
+            {totals[hover] ? series.map((s) => (
               <span key={s.key}>
                 <i className={`swatch fill-${s.tone}`} />
-                {s.label}: {buckets[hover][s.key]}
+                {s.label}: {bins[hover][s.key]}
               </span>
-            ))}
+            )) : <span className="muted">No incidents</span>}
           </div>
         )}
       </div>
