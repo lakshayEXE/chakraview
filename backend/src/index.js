@@ -94,6 +94,8 @@ setInterval(() => {
   io.emit('state', payload());
 }, 250);
 
+setInterval(engine.resendCommands, config.health.resendSec * 1000);
+
 io.on('connection', (socket) => socket.emit('state', payload()));
 
 server.listen(config.port, () => {

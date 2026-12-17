@@ -70,6 +70,7 @@ function reset() {
       name: n.name,
       source: n.source,
       rssiKey: n.rssiKey,
+      maxSpeed: n.pwmMaxSpeed ?? V.pwmMaxSpeed,
       home: n.pos ?? null,
       lastSeen: 0,
       t: 0,
@@ -227,10 +228,10 @@ function inspect(node, type, msg, t, refs) {
 
 function estimateSpeed(v, dt) {
   const predicted = v.speed + v.ax * dt;
-  const fromPwm = v.pwm == null ? null : (v.pwm / 255) * V.pwmMaxSpeed;
+  const fromPwm = v.pwm == null ? null : (v.pwm / 255) * v.maxSpeed;
   let speed = fromPwm == null ? predicted : predicted + V.speedBlend * (fromPwm - predicted);
   if (v.pwm === 0 && Math.abs(v.ax) < V.stillAccel) speed = 0;
-  return round(Math.min(Math.max(speed, 0), V.pwmMaxSpeed));
+  return round(Math.min(Math.max(speed, 0), v.maxSpeed));
 }
 
 function warningFor(speed) {
@@ -558,6 +559,17 @@ function evaluate(t, triggerSentAt) {
   }
 }
 
+function resendCommands() {
+  for (const v of Object.values(vehicles)) {
+    if (v.source !== 'hardware' || !v.lastSeen) continue;
+    mqtt.publish(`${config.topicPrefix}/${v.id}/cmd`, { vehicleId: v.id, action: v.command, speedLimit: v.speedLimit, reason: v.reason, repeat: true });
+  }
+  for (const w of Object.values(workers)) {
+    if (w.source !== 'hardware' || !w.lastSeen) continue;
+    mqtt.publish(`${config.topicPrefix}/${w.id}/cmd`, { workerId: w.id, action: w.alert, vehicleId: w.alertVehicleId, reason: w.alertReason, repeat: true });
+  }
+}
+
 function ingest(topic, msg) {
   if (topic.endsWith('/cmd')) {
     if (msg.triggerSentAt) pushLimited(stats.responseTimes, Date.now() - msg.triggerSentAt, 50);
@@ -612,7 +624,7 @@ function placeWorker(w) {
 }
 
 function vehicleView(v) {
-  const { rssiKey, lastHarshT, batteryStart, zones, home, ...view } = v;
+  const { rssiKey, lastHarshT, batteryStart, zones, home, maxSpeed, ...view } = v;
   return {
     ...view,
     lostBands: Object.keys(v.lostBands),
@@ -677,4 +689,4 @@ function isOnline(id) {
   return !!node && !!node.lastSeen && !node.offline;
 }
 
-module.exports = { reset, ingest, checkHealth, snapshot, isOnline };
+module.exports = { reset, ingest, checkHealth, snapshot, isOnline, resendCommands };

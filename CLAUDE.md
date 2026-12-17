@@ -8,7 +8,12 @@ Worker–vehicle proximity safety system for warehouses. Group 15 "Team Cognix",
 Team: Lakshay (cloud + data flow, owns this code), Rishav (cloud + data flow), Sujal (UI/UX), Ranit and Jeet (CAD + MVP circuit).
 
 - Worker **band**: ESP32 + MPU6050 + vibration motor, Bluetooth + Wi-Fi. Firmware (2026-12-17) scans the vehicles' HC-05s with a classic Bluetooth inquiry for `rssi_v1..4`.
-- **Vehicle unit**: NodeMCU (ESP8266, no Bluetooth) + HC-05 (classic Bluetooth, only so the band can measure RSSI) + ultrasonic + MPU6050 + motors + RGB LED (user, 2026-12-17).
+- **Vehicle unit** (user, 2026-12-17; `firmware/vehicle_full_test/`): NodeMCU ESP8266 (no Bluetooth) + HC-05 (only so the band
+  can measure RSSI; must stay unconnected to stay discoverable) + HC-SR04 (TRIG D1, ECHO D2 via divider; cm, 999 = nothing within
+  4 m, -1 = no sensor) + ADXL345 accelerometer only, no gyro (SDA D3, SCL D4, ±16 g) + L298N with ONE PWM pin on RX/GPIO3 to IN2+IN4
+  (inverted: analogWrite(255 - speed); Serial is TX-only) + RGB LED D0/D7/D8 + 9 V (6×AA), no battery sensing. Wheels start at
+  PWM ~130 (SLOW_SPEED), RUN 220. Test sketch has local rules: STOP < 20 cm, SLOW < 50 cm, no sensor = STOP.
+- Band wiring: ESP32 DevKit V1 USB-powered, MPU6050 (SDA D21, SCL D22, AD0 GND), motor via 2N2222 on D26 + 1N4007, LED R D23 / G D19.
 - **Cloud backend** decides RUN / SLOW / STOP per vehicle and sends commands back.
 - **Dashboard**: live bird's-eye view of vehicles and workers.
 
@@ -317,6 +322,12 @@ charger (37, 1.5). heading in degrees: 0 = +x, 90 = +y (down).
   heading 0) in aisle A; worker-1 parked at (26, 1.5) on the walkway, or drawn in front of the nearest non-clear vehicle at the
   pair distance (ultrasonic when in LOS, else RSSI estimate) with `posEstimated` (dashed ring, "direction approximate").
 - `../sender/lib/backend.js` forces every node to `simulated` and drops `pos`, so generate-data/validate behave as before.
-- Plan: phase 1 backend/dashboard DONE; phase 2 band firmware (`/telemetry` topic, buzz until NONE, parse `"action"`,
-  faster scan with MAC addresses); phase 3 NodeMCU firmware (telemetry, obey cmd, local stop + no-connection stop);
+- Plan: phase 1 backend/dashboard DONE; phase 2 band firmware DONE, untested on hardware (`/telemetry`, WARN bursts / DANGER continuous until
+  NONE, parse `"action"`, 1.28 s scan + 2 s rest, RSSI expires after 6 s, no name lookups when VEHICLES holds MAC addresses;
+  own certificate per device recommended); phase 3 NodeMCU firmware DONE, untested on hardware
+  (`firmware/vehicle_unit/`, port 8883, PubSubClient: ultrasonic cm/100, 999 -> 4.0, -1 -> null; ax/ay minus resting offset
+  (+x = forward, assumed); no gyro/battery; speed = strictest of fresh cloud command (< 3 s) and local rules; AWS down = STOP).
+  Backend re-sends each hardware node's current command every `health.resendSec` (1 s, `repeat: true`, no triggerSentAt).
+  vehicle-1 `pwmMaxSpeed` 0.5 = GUESS until the car is timed. `firmware/*/secrets.example.h` (root CA + endpoint filled) ->
+  copy to gitignored `secrets.h`, paste the device cert + key;
   phase 4 lab bring-up + RSSI calibration (`zones.txPower`, `zones.pathLoss`); phase 5 EC2 + demo.

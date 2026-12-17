@@ -22,13 +22,13 @@
 // ---------- AWS ----------
 #define CLIENT_ID  "CHAKRA_Worker_1"
 #define NODE_ID    "worker-1"
-#define DATA_TOPIC "chakraview/" NODE_ID "/test"   // change to /telemetry once the format matches the backend
+#define DATA_TOPIC "chakraview/" NODE_ID "/telemetry"
 #define PING_TOPIC "chakraview/" NODE_ID "/ping"
 #define CMD_TOPIC  "chakraview/" NODE_ID "/cmd"
 #define USE_PORT_443 1                             // 0 = port 8883
 #define SCAN_BLUETOOTH 1                           // 0 = turn RSSI off
 
-// ---------- Vehicles: HC-05 Bluetooth name or address ----------
+// ---------- Vehicles: HC-05 Bluetooth address (faster, from the 'n' command) or name ----------
 const char* VEHICLES[4] = {"vehicle-1", "vehicle-2", "vehicle-3", "vehicle-4"};
 
 // ---------- Pins ----------
@@ -36,8 +36,9 @@ const int PIN_SDA = 21, PIN_SCL = 22, PIN_RED = 23, PIN_GREEN = 19, PIN_MOTOR = 
 
 const uint32_t SAMPLE_MS = 20;
 const int BATCH = 25;                    // 25 samples = 0.5 s
-const uint32_t RSSI_TIMEOUT_MS = 20000;
-const uint32_t BT_REST_MS = 5000;        // leaves radio time for Wi-Fi between scans
+const uint32_t RSSI_TIMEOUT_MS = 6000;   // older readings count as "not seen"
+const uint32_t BT_REST_MS = 2000;        // leaves radio time for Wi-Fi between scans; raise it if AWS keeps dropping
+const uint8_t SCAN_LENGTH = 1;           // x 1.28 s
 
 // ---------- State ----------
 uint8_t imuAddr = 0x68;
@@ -50,6 +51,7 @@ esp_mqtt_client_handle_t mqtt = nullptr;
 volatile bool awsUp = false, pingWaiting = false;
 volatile uint32_t pingSentAt = 0;
 volatile int pendingCmd = -1;            // 0 clear, 1 warn, 2 danger
+int alertLevel = 0;
 
 struct Seen {
   uint8_t addr[6];
@@ -122,8 +124,23 @@ void startMotor(int pulses, uint32_t ms) {
   motorNext = millis() + ms;
 }
 
+// WARN: short bursts until NONE. DANGER: continuous until NONE.
+void updateAlert() {
+  int cmd = pendingCmd;
+  if (cmd >= 0) {
+    pendingCmd = -1;
+    alertLevel = cmd;
+    pulsesLeft = 0;
+    setMotor(cmd == 2);
+  }
+  if (alertLevel == 1) {
+    bool on = millis() % 800 < 200;
+    if (on != motorOn) setMotor(on);
+  }
+}
+
 void updateMotor() {
-  if (pulsesLeft == 0 || (int32_t)(millis() - motorNext) < 0) return;
+  if (alertLevel > 0 || pulsesLeft == 0 || (int32_t)(millis() - motorNext) < 0) return;
   if (motorOn) {
     setMotor(false);
     pulsesLeft--;
@@ -265,7 +282,12 @@ void updateBluetoothPower() {
   }
 }
 
-// Alternates short scans with reading the name of one unnamed device, with a rest after each.
+bool needNames() {
+  for (int v = 0; v < 4; v++) if (!strchr(VEHICLES[v], ':')) return true;
+  return false;
+}
+
+// Short scans with a rest after each. Names are read only when VEHICLES uses names instead of addresses.
 void updateBluetooth() {
   static bool scanned = false;
   if (!btOk || !awsUp) return;
@@ -273,7 +295,7 @@ void updateBluetooth() {
   if (!btBusy && millis() - btIdleSince < BT_REST_MS) return;
   int pick = -1;
   uint8_t req[10] = {0};
-  if (scanned) {
+  if (scanned && needNames()) {
     portENTER_CRITICAL(&mux);
     for (int i = 0; i < MAX_SEEN; i++) {
       if (seen[i].at == 0 || seen[i].name[0] || seen[i].tries >= 3 || millis() - seen[i].at > RSSI_TIMEOUT_MS) continue;
@@ -294,7 +316,7 @@ void updateBluetooth() {
     scanned = false;
     ok = hciCommand(0x0419, req, 10);
   } else {
-    static const uint8_t inquiry[5] = {0x33, 0x8B, 0x9E, 2, 0};
+    static const uint8_t inquiry[5] = {0x33, 0x8B, 0x9E, SCAN_LENGTH, 0};
     scanned = true;
     ok = hciCommand(0x0401, inquiry, 5);
   }
@@ -360,7 +382,7 @@ void onMqtt(void*, esp_event_base_t, int32_t id, void* data) {
     if (awsUp) Serial.println("AWS: DISCONNECTED. If this repeats right after connecting, the IoT policy may be blocking the topics, or another device uses the same client ID.");
     awsUp = false;
   } else if (id == MQTT_EVENT_DATA) {
-    char msg[200];
+    char msg[300];
     int n = min(e->data_len, (int)sizeof(msg) - 1);
     memcpy(msg, e->data, n);
     msg[n] = 0;
@@ -369,7 +391,9 @@ void onMqtt(void*, esp_event_base_t, int32_t id, void* data) {
       pingWaiting = false;
     } else if (e->topic_len == (int)strlen(CMD_TOPIC) && strncmp(e->topic, CMD_TOPIC, e->topic_len) == 0) {
       Serial.printf("AWS command: %s\n", msg);
-      pendingCmd = strstr(msg, "DANGER") ? 2 : strstr(msg, "WARN") ? 1 : 0;
+      if (strstr(msg, "\"action\":\"DANGER\"")) pendingCmd = 2;
+      else if (strstr(msg, "\"action\":\"WARN\"")) pendingCmd = 1;
+      else if (strstr(msg, "\"action\":\"NONE\"")) pendingCmd = 0;
     }
   } else if (id == MQTT_EVENT_ERROR && e->error_handle) {
     esp_mqtt_error_codes_t* er = e->error_handle;
@@ -506,8 +530,8 @@ void handleSerial() {
     switch (Serial.read()) {
       case 't': pingTest(); break;
       case 's': printStatus(); break;
-      case 'm': Serial.println("Motor ON for 1 second"); startMotor(1, 1000); break;
-      case 'p': Serial.println("Motor: 3 pulses"); startMotor(3, 200); break;
+      case 'm': Serial.println("Motor ON for 1 second"); alertLevel = 0; startMotor(1, 1000); break;
+      case 'p': Serial.println("Motor: 3 pulses"); alertLevel = 0; startMotor(3, 200); break;
       case 'n': printNearby(); break;
       case 'd': showData = !showData; Serial.println(showData ? "Data ON" : "Data OFF"); break;
       default: break;
@@ -555,13 +579,7 @@ void loop() {
   updateBluetooth();
   updateNetwork();
 
-  int cmd = pendingCmd;
-  if (cmd >= 0) {
-    pendingCmd = -1;
-    if (cmd == 2) startMotor(5, 400);
-    else if (cmd == 1) startMotor(2, 200);
-    else { pulsesLeft = 0; setMotor(false); }
-  }
+  updateAlert();
 
   if (pingWaiting && millis() - pingSentAt > 10000) {
     pingWaiting = false;
