@@ -473,6 +473,8 @@ button:active, .button:active { transform: scale(0.98); }
 .map-worker-warn .map-dot { fill: var(--warning); }
 .map-worker-danger .map-dot, .map-worker-fall .map-dot { fill: var(--danger); }
 .map-worker-offline .map-dot { fill: #fff; stroke: #b9b9bf; stroke-dasharray: 2 2; }
+.map-estimate { fill: none; stroke: var(--worker); stroke-width: 1.2; stroke-dasharray: 3 3; opacity: 0.7; }
+.swatch-estimate { border: 1px dashed var(--worker); border-radius: 50%; }
 .map-fall { font-size: 11px; font-weight: 700; fill: #fff; text-anchor: middle; pointer-events: none; }
 .map-ripple { fill: none; stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: ripple 1s ease-out infinite; }
 .map-worker-warn .map-ripple { stroke: var(--warning); }

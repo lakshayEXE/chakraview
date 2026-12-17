@@ -9,3 +9,4 @@ backend/certs/*
 ml/.venv/
 __pycache__/
 .DS_Store
+firmware/**/secrets.h

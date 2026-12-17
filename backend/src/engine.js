@@ -70,6 +70,7 @@ function reset() {
       name: n.name,
       source: n.source,
       rssiKey: n.rssiKey,
+      home: n.pos ?? null,
       lastSeen: 0,
       t: 0,
       offline: false,
@@ -113,6 +114,7 @@ function reset() {
       id: n.id,
       name: n.name,
       source: n.source,
+      home: n.pos ?? null,
       lastSeen: 0,
       t: 0,
       offline: false,
@@ -245,7 +247,7 @@ function updateVehicle(v, msg, t) {
   v.distance += v.speed * dt;
   v.messages++;
   v.reading = reading(msg);
-  v.pos = position(msg);
+  v.pos = position(msg) ?? v.home;
   inspect(v, 'vehicle', msg, t, { vehicleId: v.id });
   v.ax = num(msg.ax) ?? 0;
   v.pwm = num(msg.motor_pwm);
@@ -598,8 +600,19 @@ function checkHealth(now, feedActive) {
   }
 }
 
+function placeWorker(w) {
+  if (w.pos || !w.home || !w.lastSeen) return { pos: w.pos, posEstimated: false };
+  const near = w.pairs
+    .filter((p) => p.zone !== 'clear' && p.distance != null && vehicles[p.vehicleId].pos)
+    .sort((a, b) => a.distance - b.distance)[0];
+  if (!near) return { pos: w.home, posEstimated: false };
+  const v = vehicles[near.vehicleId].pos;
+  const angle = ((v.heading ?? 0) * Math.PI) / 180;
+  return { pos: { x: round(v.x + Math.cos(angle) * near.distance), y: round(v.y + Math.sin(angle) * near.distance) }, posEstimated: true };
+}
+
 function vehicleView(v) {
-  const { rssiKey, lastHarshT, batteryStart, zones, ...view } = v;
+  const { rssiKey, lastHarshT, batteryStart, zones, home, ...view } = v;
   return {
     ...view,
     lostBands: Object.keys(v.lostBands),
@@ -612,9 +625,10 @@ function vehicleView(v) {
 }
 
 function workerView(w) {
-  const { window, fallT, rssi, recent, estimates, flagRun, pendingFall, impactT, moveSince, recoveredT, batteryStart, ...view } = w;
+  const { window, fallT, rssi, recent, estimates, flagRun, pendingFall, impactT, moveSince, recoveredT, batteryStart, home, ...view } = w;
   return {
     ...view,
+    ...placeWorker(w),
     online: !!w.lastSeen && !w.offline,
     problems: partsOf(Object.keys(w.faults)),
     pairs: [...w.pairs].sort((a, b) => (a.estimate ?? 99) - (b.estimate ?? 99)),

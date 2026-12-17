@@ -28,6 +28,7 @@ function VehicleTip({ v }) {
     <>
       <strong>{v.name} · {v.online ? COMMAND_TEXT[v.command] : 'Offline'}</strong>
       {v.online && <span className="muted">{v.reason}</span>}
+      {v.source === 'hardware' && <span className="muted">Real vehicle · shown at a fixed spot on the map</span>}
       <span>Speed {fmt(v.speed)} m/s · allowed {Math.round(v.speedLimit * 100)}%</span>
       <span>Acceleration {fmt(v.ax)} m/s²</span>
       <span>Battery {percent(v.battery)}</span>
@@ -46,6 +47,7 @@ function WorkerTip({ w }) {
       {w.sos && <span className="text-danger">Not moving after a fall, send help</span>}
       <span>Band {alertShort[w.alert].toLowerCase()}{w.alertReason ? ` · ${w.alertReason}` : ''}</span>
       <span>Band battery {percent(w.battery)}</span>
+      {w.source === 'hardware' && <span className="muted">{w.posEstimated ? 'Real band · distance estimated from Bluetooth, direction approximate' : 'Real band · no vehicle nearby, shown at a fixed spot'}</span>}
     </>
   );
 }
@@ -159,12 +161,13 @@ export default function FloorMap({ floor, vehicles, workers, focus, compact = fa
           return (
             <g
               key={w.id}
-              className={`map-worker map-worker-${status} ${dim(w.id, related(w.id)) ? 'dim' : ''} ${focus === w.id ? 'focus' : ''}`}
+              className={`map-worker map-worker-${status} ${w.posEstimated ? 'estimated' : ''} ${dim(w.id, related(w.id)) ? 'dim' : ''} ${focus === w.id ? 'focus' : ''}`}
               style={{ transform: `translate(${w.pos.x * S}px, ${w.pos.y * S}px)` }}
               onClick={() => navigate(`/workers/${w.id}`)}
               {...hover('w', w.id)}
             >
               {(status === 'warn' || status === 'danger' || status === 'fall') && <circle r={0.4 * S} className="map-ripple" />}
+              {w.posEstimated && <circle r={0.75 * S} className="map-estimate" />}
               <circle r={0.4 * S} className="map-dot" />
               {status === 'fall' && (
                 <text y="4" className="map-fall">
@@ -192,6 +195,7 @@ export default function FloorMap({ floor, vehicles, workers, focus, compact = fa
           <span><i className="swatch swatch-worker" />Worker</span>
           <span><i className="swatch swatch-vibe" />Band vibrating</span>
           <span><i className="swatch swatch-fall" />Fallen</span>
+          {workers.some((w) => w.posEstimated) && <span><i className="swatch swatch-estimate" />Real band, position estimated</span>}
           {missing > 0 && <span>{missing} not on the map yet (no position)</span>}
         </p>
       )}

@@ -7,8 +7,8 @@ This file supersedes `~/Downloads/CLAUDE.md`, which describes an older design (T
 Worker–vehicle proximity safety system for warehouses. Group 15 "Team Cognix", TCS IAE, Cluster C – Human Robot Collaboration.
 Team: Lakshay (cloud + data flow, owns this code), Rishav (cloud + data flow), Sujal (UI/UX), Ranit and Jeet (CAD + MVP circuit).
 
-- Worker **band**: ESP32 + MPU6050 + vibration motor, Bluetooth + Wi-Fi.
-- **Vehicle unit**: ESP32 + ultrasonic + MPU6050 + motors + RGB LED.
+- Worker **band**: ESP32 + MPU6050 + vibration motor, Bluetooth + Wi-Fi. Firmware (2026-12-17) scans the vehicles' HC-05s with a classic Bluetooth inquiry for `rssi_v1..4`.
+- **Vehicle unit**: NodeMCU (ESP8266, no Bluetooth) + HC-05 (classic Bluetooth, only so the band can measure RSSI) + ultrasonic + MPU6050 + motors + RGB LED (user, 2026-12-17).
 - **Cloud backend** decides RUN / SLOW / STOP per vehicle and sends commands back.
 - **Dashboard**: live bird's-eye view of vehicles and workers.
 
@@ -307,3 +307,16 @@ charger (37, 1.5). heading in degrees: 0 = +x, 90 = +y (down).
 - Keep the current UI look; plant-manager language only; no technical internals on the dashboard.
 - Never commit/print certs or keys. CSVs stay local (teacher's rule). Delete S3 zips/presigned files after use.
 - Be honest in the test report (known failures stay visible).
+
+## 14. Real hardware integration (2026-12-17)
+- Real pair = vehicle-1 (NodeMCU + HC-05) + worker-1 (ESP32 band, `firmware/worker_band/worker_band.ino`; `secrets.h` gitignored).
+  `config.json`: both `"source": "hardware"`; simulated vehicles 2–4 + workers 2–4 come from the sender with
+  `--nodes vehicle-2,vehicle-3,vehicle-4,worker-2,worker-3,worker-4` and NO `--speed` (the session clock scales all messages).
+  Same-source pairing stays (a real band cannot measure a simulated vehicle). CSVs unchanged.
+- No positioning hardware: node `pos` in config = fixed map spot used when a message has no x,y. vehicle-1 at (10, 6.5,
+  heading 0) in aisle A; worker-1 parked at (26, 1.5) on the walkway, or drawn in front of the nearest non-clear vehicle at the
+  pair distance (ultrasonic when in LOS, else RSSI estimate) with `posEstimated` (dashed ring, "direction approximate").
+- `../sender/lib/backend.js` forces every node to `simulated` and drops `pos`, so generate-data/validate behave as before.
+- Plan: phase 1 backend/dashboard DONE; phase 2 band firmware (`/telemetry` topic, buzz until NONE, parse `"action"`,
+  faster scan with MAC addresses); phase 3 NodeMCU firmware (telemetry, obey cmd, local stop + no-connection stop);
+  phase 4 lab bring-up + RSSI calibration (`zones.txPower`, `zones.pathLoss`); phase 5 EC2 + demo.

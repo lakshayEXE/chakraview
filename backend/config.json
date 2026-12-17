@@ -7,11 +7,11 @@
   "cloud": { "clientId": "CHAKRA_Simulator", "certFolder": "CHAKRA_Simulator" },
   "localBrokerPort": 1883,
   "nodes": [
-    { "id": "vehicle-1", "name": "Vehicle 1", "type": "vehicle", "thingName": "CHAKRA_Vehicle_1", "rssiKey": "rssi_v1", "source": "simulated" },
+    { "id": "vehicle-1", "name": "Vehicle 1", "type": "vehicle", "thingName": "CHAKRA_Vehicle_1", "rssiKey": "rssi_v1", "source": "hardware", "pos": { "x": 10, "y": 6.5, "heading": 0 } },
     { "id": "vehicle-2", "name": "Vehicle 2", "type": "vehicle", "thingName": "CHAKRA_Vehicle_2", "rssiKey": "rssi_v2", "source": "simulated" },
     { "id": "vehicle-3", "name": "Vehicle 3", "type": "vehicle", "thingName": "CHAKRA_Vehicle_3", "rssiKey": "rssi_v3", "source": "simulated" },
     { "id": "vehicle-4", "name": "Vehicle 4", "type": "vehicle", "thingName": "CHAKRA_Vehicle_4", "rssiKey": "rssi_v4", "source": "simulated" },
-    { "id": "worker-1", "name": "Worker 1", "type": "worker", "thingName": "CHAKRA_Worker_1", "source": "simulated" },
+    { "id": "worker-1", "name": "Worker 1", "type": "worker", "thingName": "CHAKRA_Worker_1", "source": "hardware", "pos": { "x": 26, "y": 1.5 } },
     { "id": "worker-2", "name": "Worker 2", "type": "worker", "thingName": "CHAKRA_Worker_2", "source": "simulated" },
     { "id": "worker-3", "name": "Worker 3", "type": "worker", "thingName": "CHAKRA_Worker_3", "source": "simulated" },
     { "id": "worker-4", "name": "Worker 4", "type": "worker", "thingName": "CHAKRA_Worker_4", "source": "simulated" }

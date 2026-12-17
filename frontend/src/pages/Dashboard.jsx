@@ -67,7 +67,7 @@ export default function Dashboard() {
                 {vehicles.map((v) => (
                   <li key={v.id}>
                     <Link to={`/vehicles/${v.id}`} className="row-main">
-                      <strong>{v.name}</strong>
+                      <strong>{v.name}{v.source === 'hardware' && <span className="tag">Hardware</span>}</strong>
                       <span className="muted small">{v.online ? `${fmt(v.speed)} m/s · ${v.reason}` : 'No live data'}</span>
                     </Link>
                     <Meter value={v.battery} low={v.lowBattery} />
@@ -82,7 +82,7 @@ export default function Dashboard() {
                 {workers.map((w) => (
                   <li key={w.id}>
                     <Link to={`/workers/${w.id}`} className="row-main">
-                      <strong>{w.name}</strong>
+                      <strong>{w.name}{w.source === 'hardware' && <span className="tag">Hardware</span>}</strong>
                       <span className={`small ${w.sos ? 'text-danger' : w.online && w.alert !== 'NONE' ? 'text-warning' : 'muted'}`}>
                         {!w.online ? 'Band offline' : w.sos ? 'Not moving, send help' : w.alert !== 'NONE' ? `Band vibrating · ${w.alertReason}` : 'No vehicle close'}
                       </span>
