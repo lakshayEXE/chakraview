@@ -8,7 +8,7 @@ import { mmss } from '../lib/format';
 const GROUPS = [
   ['Monitor', [['/', 'Dashboard', 'dashboard'], ['/overview', 'Overview', 'map'], ['/incidents', 'Incidents', 'alert']]],
   ['Fleet & people', [['/vehicles', 'Vehicles', 'vehicle'], ['/workers', 'Workers', 'workers']]],
-  ['Operations', [['/report', 'Shift report', 'report'], ['/equipment', 'Equipment', 'equipment']]],
+  ['Operations', [['/report', 'Shift report', 'report'], ['/history', 'Shift history', 'history'], ['/equipment', 'Equipment', 'equipment']]],
 ];
 
 export default function Sidebar({ collapsed, onToggle }) {
@@ -19,6 +19,7 @@ export default function Sidebar({ collapsed, onToggle }) {
   const hardware = (state?.nodes ?? []).filter((n) => n.source === 'hardware');
   const cloud = state?.settings.mock ? 'Local broker' : 'AWS IoT Core';
   const connected = online && state?.settings.cloudConnected;
+  const history = online ? state?.settings.history : null;
   const toggleLabel = collapsed ? 'Open sidebar' : 'Close sidebar';
 
   const hint = (label) => ({
@@ -69,6 +70,13 @@ export default function Sidebar({ collapsed, onToggle }) {
               <i className={`status-dot ${hardware.some((n) => n.connected) ? 'ok' : ''}`} />
               <span className="fade">Hardware</span>
               <span className="side-value fade">{hardware.filter((n) => n.connected).length}/{hardware.length} online</span>
+            </div>
+          )}
+          {history?.enabled && (
+            <div className="side-row" {...hint(history.ok ? 'History saved' : 'History not being saved')}>
+              <i className={`status-dot ${history.ok ? 'ok' : 'bad'}`} />
+              <span className="fade">History</span>
+              <span className="side-value fade">{history.ok ? 'Saving' : 'Not saving'}</span>
             </div>
           )}
           <div className="side-row" {...hint(`${cloud} · ${connected ? 'Connected' : 'Not connected'}`)}>

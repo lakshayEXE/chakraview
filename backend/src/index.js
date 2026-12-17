@@ -7,6 +7,7 @@ const config = require('./config');
 const mqtt = require('./mqtt');
 const engine = require('./engine');
 const fallModel = require('./fall-model');
+const history = require('./history');
 const routes = require('./routes');
 
 const app = express();
@@ -59,6 +60,7 @@ function payload() {
       fallModel: { connected: fallModel.isAvailable(), threshold: config.ml.threshold, windows: config.ml.windows },
       lowBattery: { vehicle: config.vehicle.lowBattery, worker: config.worker.lowBattery },
       report: config.report,
+      history: { enabled: history.status.enabled, ok: history.status.ok },
       floor: config.floor,
     },
   };
@@ -69,13 +71,17 @@ const simNow = () => clock.base + (Date.now() - clock.realBase) * clock.speed;
 
 function onSession(msg) {
   if (msg.event === 'start') {
+    history.save(payload());
     clock = { realBase: Date.now(), base: Date.now(), speed: Number(msg.speed) > 0 ? Number(msg.speed) : 1 };
     engine.reset();
     feed = { active: true, startedAt: Date.now(), endedAt: null, steps: msg.steps ?? 0, intervalSec: msg.intervalSec ?? null, pack: msg.pack ?? null, received: 0 };
+    history.startShift({ source: 'sender', pack: feed.pack, steps: feed.steps, intervalSec: feed.intervalSec });
     console.log(`Sender started: ${feed.steps} steps every ${feed.intervalSec} s`);
   } else if (msg.event === 'end') {
     clock = { realBase: Date.now(), base: simNow(), speed: 1 };
     feed = { ...feed, active: false, endedAt: Date.now() };
+    history.endShift();
+    history.save(payload());
     console.log('Sender finished');
   }
 }
@@ -95,6 +101,7 @@ setInterval(() => {
 }, 250);
 
 setInterval(engine.resendCommands, config.health.resendSec * 1000);
+setInterval(() => history.save(payload()), config.history.saveEverySec * 1000);
 
 io.on('connection', (socket) => socket.emit('state', payload()));
 

@@ -18,12 +18,12 @@ const TYPES = [
 ];
 const LEVELS = [['all', 'Any severity'], ['danger', 'Critical'], ['warning', 'Warning'], ['info', 'Info']];
 
-function download(rows, startT) {
+export function download(rows, startT, file = 'chakraview-incidents.csv') {
   const head = ['time', 'shift_time', 'severity', 'type', 'description', 'vehicle', 'worker'];
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = rows.map((e) => [clock(e.at), startT != null ? mmss(e.t - startT) : '', levelLabel[e.level], typeLabel[e.type] ?? e.type, e.text, e.vehicleId, e.workerId].map(cell).join(','));
   const url = URL.createObjectURL(new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: 'chakraview-incidents.csv' });
+  const a = Object.assign(document.createElement('a'), { href: url, download: file });
   a.click();
   URL.revokeObjectURL(url);
 }

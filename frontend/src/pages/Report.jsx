@@ -48,64 +48,75 @@ export default function Report() {
       </Card>
 
       <div className="grid-2">
-        <Card title="By vehicle">
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Vehicle</th>
-                  <th className="num">Near-misses</th>
-                  <th className="num">Slowdowns</th>
-                  <th className="num">Stopped</th>
-                  <th className="num">Time lost</th>
-                  <th className="num">Distance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {vehicles.map((v) => (
-                  <tr key={v.id}>
-                    <td><Link to={`/vehicles/${v.id}`}>{v.name}</Link></td>
-                    <td className={`num ${v.nearMisses ? 'text-danger' : ''}`}>{v.nearMisses}</td>
-                    <td className="num">{v.slowdowns}</td>
-                    <td className="num">{seconds(v.stateTime.STOP)}</td>
-                    <td className="num">{seconds(timeLost(v))}</td>
-                    <td className="num">{fmt(v.distance, 0)} m</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-        <Card title="By worker">
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Worker</th>
-                  <th className="num">Near-misses</th>
-                  <th className="num">Danger zone</th>
-                  <th className="num">Warning zone</th>
-                  <th className="num">Vibration alerts</th>
-                  <th className="num">Falls</th>
-                </tr>
-              </thead>
-              <tbody>
-                {workers.map((w) => (
-                  <tr key={w.id}>
-                    <td><Link to={`/workers/${w.id}`}>{w.name}</Link></td>
-                    <td className={`num ${w.nearMisses ? 'text-danger' : ''}`}>{w.nearMisses}</td>
-                    <td className="num">{seconds(w.exposure.danger)}</td>
-                    <td className="num">{seconds(w.exposure.warning)}</td>
-                    <td className="num">{w.alertsReceived}</td>
-                    <td className={`num ${w.falls ? 'text-danger' : ''}`}>{w.falls}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+        <VehicleTable vehicles={vehicles} />
+        <WorkerTable workers={workers} />
       </div>
-
     </div>
+  );
+}
+
+export function VehicleTable({ vehicles }) {
+  return (
+    <Card title="By vehicle">
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Vehicle</th>
+              <th className="num">Near-misses</th>
+              <th className="num">Slowdowns</th>
+              <th className="num">Stopped</th>
+              <th className="num">Time lost</th>
+              <th className="num">Distance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {vehicles.map((v) => (
+              <tr key={v.id}>
+                <td><Link to={`/vehicles/${v.id}`}>{v.name}</Link></td>
+                <td className={`num ${v.nearMisses ? 'text-danger' : ''}`}>{v.nearMisses}</td>
+                <td className="num">{v.slowdowns}</td>
+                <td className="num">{seconds(v.stateTime.STOP)}</td>
+                <td className="num">{seconds(timeLost(v))}</td>
+                <td className="num">{fmt(v.distance, 0)} m</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+export function WorkerTable({ workers }) {
+  return (
+    <Card title="By worker">
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Worker</th>
+              <th className="num">Near-misses</th>
+              <th className="num">Danger zone</th>
+              <th className="num">Warning zone</th>
+              <th className="num">Vibration alerts</th>
+              <th className="num">Falls</th>
+            </tr>
+          </thead>
+          <tbody>
+            {workers.map((w) => (
+              <tr key={w.id}>
+                <td><Link to={`/workers/${w.id}`}>{w.name}</Link></td>
+                <td className={`num ${w.nearMisses ? 'text-danger' : ''}`}>{w.nearMisses}</td>
+                <td className="num">{seconds(w.exposure.danger)}</td>
+                <td className="num">{seconds(w.exposure.warning)}</td>
+                <td className="num">{w.alertsReceived}</td>
+                <td className={`num ${w.falls ? 'text-danger' : ''}`}>{w.falls}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }

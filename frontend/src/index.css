@@ -491,3 +491,5 @@ button:active, .button:active { transform: scale(0.98); }
   .map-vehicle, .map-worker, .map-turn { transition: none; }
   .map-ripple { animation: none; }
 }
+.row-link { cursor: pointer; }
+.row-link:hover td { background: var(--bg); }

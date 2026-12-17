@@ -30,6 +30,7 @@ export const activityLabel = { idle: 'Idle', walking: 'Walking', running: 'Runni
 export const levelTone = { danger: 'danger', warning: 'warning', info: 'neutral' };
 export const levelLabel = { danger: 'Critical', warning: 'Warning', info: 'Info' };
 
+export const dateTime = (at) => (at ? new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–');
 export const clock = (at) => (at ? new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '–');
 export const share = (part, total) => (total ? Math.round((part / total) * 100) : 0);
 export const minutes = (value) => (value == null ? '–' : value < 1 ? 'under 1 min' : `${Math.round(value)} min`);

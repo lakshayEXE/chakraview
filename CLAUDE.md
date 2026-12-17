@@ -331,3 +331,16 @@ charger (37, 1.5). heading in degrees: 0 = +x, 90 = +y (down).
   vehicle-1 `pwmMaxSpeed` 0.5 = GUESS until the car is timed. `firmware/*/secrets.example.h` (root CA + endpoint filled) ->
   copy to gitignored `secrets.h`, paste the device cert + key;
   phase 4 lab bring-up + RSSI calibration (`zones.txPower`, `zones.pathLoss`); phase 5 EC2 + demo.
+
+## 15. Shift history in DynamoDB (2026-12-17, user chose DynamoDB + processed results only, no raw telemetry)
+- Tables (ap-southeast-2, on-demand): `chakraview_shifts` (PK `shiftId` S = ISO start time) and `chakraview_events`
+  (PK `shiftId` S, SK `id` N; `kind` = `event` | `interaction`). EC2 gets access through an IAM role, no keys on disk.
+- `backend/src/history.js`: a shift opens on sender start (`source: sender`, `pack`) or on the first data without a sender
+  (`source: live`); every `history.saveEverySec` (5 s) it upserts the shift row (summary, timeline ≤ `maxBuckets`, per-vehicle /
+  per-worker figures) and batch-writes new events + closed interactions. Write errors never touch safety: rows stay queued and
+  retry, `settings.history.ok` turns false → sidebar "History · Not saving" + notice. Off in mock mode unless `DYNAMO_ENDPOINT`.
+  Env: `HISTORY=0|1`, `DYNAMO_ENDPOINT`. REST: `GET /api/shifts`, `GET /api/shifts/:id`.
+- Dashboard: `/history` (list, totals, pager) and `/history/:id` (report-style page, incidents, close calls, CSV, print).
+  Report's tables are shared as `VehicleTable` / `WorkerTable`.
+- Tested locally against dynalite (scratchpad): stored rows = live rows; DB outage mid-shift → status false, safety unaffected,
+  queued rows written after recovery.

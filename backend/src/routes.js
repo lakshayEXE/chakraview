@@ -1,7 +1,23 @@
 const express = require('express');
+const history = require('./history');
 
 const router = express.Router();
 
 router.get('/health', (req, res) => res.json({ ok: true }));
+
+const fromHistory = (fn) => async (req, res) => {
+  if (!history.status.enabled) return res.status(503).json({ error: 'History is turned off' });
+  try {
+    const result = await fn(req);
+    if (result == null) return res.status(404).json({ error: 'Shift not found' });
+    res.json(result);
+  } catch (err) {
+    console.error(`History read failed: ${err.message}`);
+    res.status(502).json({ error: 'History could not be loaded' });
+  }
+};
+
+router.get('/shifts', fromHistory(() => history.listShifts()));
+router.get('/shifts/:id', fromHistory((req) => history.getShift(req.params.id)));
 
 module.exports = router;

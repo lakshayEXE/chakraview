@@ -4,9 +4,11 @@ import AlertPopup from './components/AlertPopup';
 import Sidebar from './components/Sidebar';
 import Dashboard from './pages/Dashboard';
 import Equipment from './pages/Equipment';
+import History from './pages/History';
 import Incidents from './pages/Incidents';
 import Overview from './pages/Overview';
 import Report from './pages/Report';
+import Shift from './pages/Shift';
 import Vehicle from './pages/Vehicle';
 import Vehicles from './pages/Vehicles';
 import Worker from './pages/Worker';
@@ -39,6 +41,8 @@ export default function App() {
           <Route path="/workers/:id" element={<Worker />} />
           <Route path="/incidents" element={<Incidents />} />
           <Route path="/report" element={<Report />} />
+          <Route path="/history" element={<History />} />
+          <Route path="/history/:id" element={<Shift />} />
           <Route path="/equipment" element={<Equipment />} />
           <Route path="*" element={<p className="empty">Page not found</p>} />
         </Routes>
