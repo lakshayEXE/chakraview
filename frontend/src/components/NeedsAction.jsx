@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import FitList from './FitList';
 import { percent } from '../lib/format';
 
 export function actionItems(state) {
@@ -20,16 +21,17 @@ export function actionItems(state) {
   ];
 }
 
-export default function NeedsAction({ items }) {
+export default function NeedsAction({ items, fit = false }) {
   if (!items.length) return <p className="empty">Nothing needs attention</p>;
+  const List = fit ? FitList : 'ul';
   return (
-    <ul className="events">
+    <List className="events" {...(fit && { paged: true })}>
       {items.map((item) => (
         <li key={item.text} className={`event tone-${item.tone}`}>
           <Link to={item.to}>{item.text}</Link>
           <span className="muted">View →</span>
         </li>
       ))}
-    </ul>
+    </List>
   );
 }

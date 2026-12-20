@@ -10,19 +10,20 @@ function topRounded(x, y, w, h, r) {
   return `M${x},${y + h} V${y + rr} Q${x},${y} ${x + rr},${y} H${x + w - rr} Q${x + w},${y} ${x + w},${y + rr} V${y + h} Z`;
 }
 
-function useWidth() {
+function useSize() {
   const ref = useRef(null);
-  const [width, setWidth] = useState(0);
+  const [size, setSize] = useState([0, 0]);
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    const observer = new ResizeObserver(([entry]) => setSize([Math.round(entry.contentRect.width), Math.floor(entry.contentRect.height)]));
     observer.observe(ref.current);
     return () => observer.disconnect();
   }, []);
-  return [ref, width];
+  return [ref, ...size];
 }
 
-export default function TimelineChart({ buckets, bucketSec, series, minSlots = 20, height = 240 }) {
-  const [ref, W] = useWidth();
+export default function TimelineChart({ buckets, bucketSec, series, minSlots = 20, height: fixed = 240, fill = false }) {
+  const [ref, W, H] = useSize();
+  const height = fill ? H : fixed;
   const [hover, setHover] = useState(null);
 
   const group = Math.ceil(Math.max(buckets.length, minSlots) / MAX_BARS);
@@ -34,12 +35,13 @@ export default function TimelineChart({ buckets, bucketSec, series, minSlots = 2
   });
   const slots = Math.max(bins.length, Math.ceil(minSlots / group));
   const totals = bins.map((b) => series.reduce((sum, s) => sum + b[s.key], 0));
-  const step = Math.ceil(Math.max(4, ...totals) / 4);
-  const ticks = [0, 1, 2, 3, 4].map((i) => i * step);
-  const max = step * 4;
+  const plotH = Math.max(1, height - PAD.top - PAD.bottom);
+  const lines = plotH < 80 ? 2 : 4;
+  const step = Math.ceil(Math.max(4, ...totals) / lines);
+  const ticks = Array.from({ length: lines + 1 }, (_, i) => i * step);
+  const max = step * lines;
 
   const plotW = Math.max(1, W - PAD.left - PAD.right);
-  const plotH = height - PAD.top - PAD.bottom;
   const slot = plotW / slots;
   const barW = Math.max(3, Math.min(28, slot * 0.62));
   const y = (v) => PAD.top + plotH - (v / max) * plotH;
@@ -47,7 +49,7 @@ export default function TimelineChart({ buckets, bucketSec, series, minSlots = 2
   const sums = series.map((s) => bins.reduce((sum, b) => sum + b[s.key], 0));
 
   return (
-    <div className="chart">
+    <div className={fill ? 'chart chart-fill' : 'chart'}>
       <div className="chart-legend">
         {series.map((s, i) => (
           <span key={s.key}>
@@ -57,10 +59,10 @@ export default function TimelineChart({ buckets, bucketSec, series, minSlots = 2
         ))}
         <span className="chart-note">Each bar = {size} s</span>
       </div>
-      <div className="chart-plot" ref={ref} style={{ height }}>
+      <div className="chart-plot" ref={ref} style={fill ? undefined : { height }}>
         {!buckets.length ? (
           <div className="spark-empty" style={{ height }}>Waiting for the shift to start</div>
-        ) : W > 0 && (
+        ) : W > 0 && height > 0 && (
           <svg width={W} height={height} role="img" aria-label={`Incidents per ${size} seconds this shift`}>
             {ticks.map((t) => (
               <g key={t}>
