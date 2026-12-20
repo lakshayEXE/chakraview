@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom';
 import AlertPopup from './components/AlertPopup';
 import Sidebar from './components/Sidebar';
 import TableMode from './components/TableMode';
+import Account from './pages/Account';
 import Dashboard from './pages/Dashboard';
 import Equipment from './pages/Equipment';
 import History from './pages/History';
@@ -46,6 +47,7 @@ export default function App() {
           <Route path="/history" element={<History />} />
           <Route path="/history/:id" element={<Shift />} />
           <Route path="/equipment" element={<Equipment />} />
+          <Route path="/account" element={<Account />} />
           <Route path="*" element={<p className="empty">Page not found</p>} />
         </Routes>
       </main>

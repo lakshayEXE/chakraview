@@ -8,6 +8,8 @@ const PATHS = {
   equipment: 'M8 8h8v8H8zM5 10h3M5 14h3M16 10h3M16 14h3M10 5v3M14 5v3M10 16v3M14 16v3',
   arrow: 'M5 12h14M13 6l6 6-6 6',
   panel: 'M4 5h16v14H4zM9.5 5v14',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0',
+  logout: 'M10 4H4v16h6M15 8l4 4-4 4M19 12H9',
   history: 'M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4M12 8v4.5l3 2',
 };
 

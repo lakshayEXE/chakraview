@@ -1,6 +1,8 @@
 node_modules/
 frontend/dist/
 .env
+backend/data/
+backend/users.json
 backend/certs/*
 !backend/certs/AmazonRootCA1.pem
 *.pem.key

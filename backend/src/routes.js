@@ -1,10 +1,20 @@
 const express = require('express');
+const auth = require('./auth');
 const engine = require('./engine');
 const history = require('./history');
 
 const router = express.Router();
 
 router.get('/health', (req, res) => res.json({ ok: true }));
+
+router.get('/session', auth.session);
+router.post('/login', auth.login);
+router.post('/logout', auth.logout);
+
+router.use(auth.requireLogin);
+
+router.put('/account/name', auth.updateName);
+router.put('/account/password', auth.updatePassword);
 
 router.post('/table-mode', (req, res) => {
   if (typeof req.body?.on !== 'boolean') return res.status(400).json({ error: '"on" must be true or false' });

@@ -7,6 +7,7 @@ export default function FitList({ children, paged = false }) {
   const items = Children.toArray(children);
   const start = from < items.length ? from : 0;
   const measure = () => {
+    if (!ref.current) return;
     const shown = [...ref.current.children];
     setHidden(shown.filter((li) => li.offsetLeft !== shown[0].offsetLeft).length);
   };

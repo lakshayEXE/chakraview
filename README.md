@@ -91,6 +91,27 @@ cd ../sender && npm install && npm run local -- normal   # stream a scenario pac
 
 The real devices only talk to AWS, so they don't show up in local mock mode.
 
+### Sign-in
+The dashboard needs a plant manager account. Accounts are written in `backend/users.json` on the computer that runs the backend:
+
+```bash
+cd backend
+cp users.example.json users.json     # first time only, then edit it
+```
+```json
+[
+  { "username": "manager", "password": "change-this-password", "name": "Plant Manager" },
+  { "username": "rishav", "password": "another-password", "name": "Rishav" }
+]
+```
+
+- Add a line to add a person, remove it to lock them out. Changes work at once, no restart. With a typing mistake in the file, the last good version stays in use.
+- The file is **not in git**, so the laptop and EC2 each have their own. Passwords in it are readable, so don't share it or reuse a password from elsewhere.
+- **My account** in the sidebar changes your name or password in the same file.
+- You stay signed in for 12 hours, also after a backend restart. Five wrong tries block that username from that address for 5 minutes. Settings: `auth` in `backend/config.json`.
+- Without signing in, the API and the live data are closed. Vehicles, bands and the sender don't use the login.
+- EC2 is plain HTTP, so passwords travel unencrypted there. Add HTTPS before real use.
+
 ## 2. AWS IoT Core setup (ap-southeast-2)
 
 1. **Policy** – `chakraview-policy` (or create one from `backend/iot-policy.json`): Connect, Publish/Receive on `chakraview/*`, Subscribe on `chakraview/*`.
@@ -179,7 +200,7 @@ otherwise simulated and real readings mix on the same topics. Run only one sende
 Press **Shift + T** on the dashboard to switch it on or off. No label is shown: it is on when the Vehicle 1 page
 shows its safety zones on a 1 m scale. It only affects the real pair.
 Bluetooth then only tells whether the band is nearby; the distance sensor decides the zone. Values: `tableMode` in `backend/config.json`.
-A backend restart always returns to the normal zones. The switch has no login, so protect or remove it on a public server.
+A backend restart always returns to the normal zones. Only a signed-in manager can switch it.
 
 ### Bring-up order
 1. Band alone: Worker 1 comes online, activity changes when you move.

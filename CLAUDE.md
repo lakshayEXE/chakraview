@@ -49,11 +49,11 @@ ESP32s later (own certs) ──────────────────�
   `fall_inference.py` (user's code, unchanged), `models/fall_model.joblib`, `requirements.txt`. Backend client: `backend/src/fall-model.js`.
 - `backend/src/`: `index.js` (Express + Socket.IO, `state` every 250 ms, sender session start/end, stamps `receivedAt`),
   `mqtt.js` (AWS on 443 + ALPN `x-amzn-mqtt-ca`, or local aedes broker in mock), `engine.js` (safety logic, sensor-fault checks,
-  interactions, events, stats, `snapshot()`), `routes.js` (`/api/health` only).
+  interactions, events, stats, `snapshot()`), `routes.js`, `auth.js` (login, see 16).
 - `../sender/`: see section 13 (send.js, sim/, packs/, generate-data.js, validate.js, data/<pack>/, certs/).
 - `backend/certs/AmazonRootCA1.pem`, `backend/certs/CHAKRA_Simulator/{certificate.pem.crt,private.pem.key}` (never commit/print).
 - `frontend/src/`: `pages/` (Dashboard, Overview, Vehicles, Vehicle, Workers, Worker, Incidents, Report, Equipment), `components/`, `context/LiveData.jsx`, `lib/format.js`, `index.css`.
-  `VITE_API_URL` points the frontend at a remote backend. The Simulation page and CSV upload were removed.
+  The backend always serves the frontend (`VITE_API_URL` and CORS were removed with the login). The Simulation page and CSV upload were removed.
 
 ## 4. Safety logic (engine.js)
 - RSSI (`rssi_v1..4` from band) → which worker is near: `d = 10^((txPower − rssi) / (10 × pathLoss))`, EMA smoothing.
@@ -303,7 +303,13 @@ charger (37, 1.5). heading in degrees: 0 = +x, 90 = +y (down).
 2. Update README.md and `../sender/README.md` (packs, map, x,y columns, rules, `--speed`, validate.js); add a `validate`
    npm script in sender.
 3. Delete old top-level `sender/data/*.csv`.
-4. Not implemented (user did not choose them): "dropped band" and "unknown device" rules.
+4. **To do after the login page (user, 2026-12-20): Risk map page.** Where and when vehicles and workers get close, not vehicle density.
+   a) save a location with every close call (`interactions`/`events` have none now) and show them on the floor map;
+   b) simulate a full 8 h shift with deliveries, breaks and vehicles that change aisles, labelled as simulated (packs last 200 s and every
+   vehicle stays in its own aisle, so there is no time or route pattern today); c) time slider + one plain suggestion ("send vehicles
+   through Aisle B"), only with enough close calls; the manager decides, nothing reroutes by itself. The real pair has no positioning.
+   Also open: geofencing (slow near the walkway, stop at no-go areas; simulated vehicles only) with a second login scene.
+5. Not implemented (user did not choose them): "dropped band" and "unknown device" rules.
 
 ### User preferences (keep)
 - Plan first for big changes; when the user says "fast", stop tuning and ship. Ask before commit/push (user then says
@@ -337,7 +343,7 @@ charger (37, 1.5). heading in degrees: 0 = +x, 90 = +y (down).
 - **Table mode (2026-12-20):** demo zones for a 90 cm table, hardware nodes only. Shift+T (`TableMode.jsx`) → `POST /api/table-mode {on}` →
   `engine.setTableMode`; values in `config.tableMode`; off after a restart. Reason: the band's RSSI varies 50–79 dBm at one spot (0.4–8 m), so
   Bluetooth = presence only and ultrasonic = distance (anything in front counts as the worker; beside/behind = detected, never WARN).
-  `vehicle.range` = display scale of radar and zone bar. No auth on the switch.
+  `vehicle.range` = display scale of radar and zone bar. The switch needs a login.
 
 ## 15. Shift history in DynamoDB (2026-12-17, user chose DynamoDB + processed results only, no raw telemetry)
 - Tables (ap-southeast-2, on-demand): `chakraview_shifts` (PK `shiftId` S = ISO start time) and `chakraview_events`
@@ -351,3 +357,17 @@ charger (37, 1.5). heading in degrees: 0 = +x, 90 = +y (down).
   Report's tables are shared as `VehicleTable` / `WorkerTable`.
 - Tested locally against dynalite (scratchpad): stored rows = live rows; DB outage mid-shift → status false, safety unaffected,
   queued rows written after recovery.
+
+## 16. Login (2026-12-20, user chose one account type = plant manager, stored in a file, no AWS tables)
+- `backend/src/auth.js`: `backend/users.json` = list of `{username, password, name}` in plain text (the user wants to read and edit it by hand),
+  read on every check, last good version kept on a JSON mistake; `data/sessions.json` (SHA-256 of the token). Both gitignored. Env: `USERS_FILE`, `SESSIONS_FILE`.
+  HttpOnly SameSite=Strict cookie `chakraview_session`; a session is tied to the password, so a password change signs out every other device.
+  Limits in `config.auth`. Sockets are checked on connect and every `checkEverySec`.
+- Open: `/api/health`, `/api/session`, `/api/login`, `/api/logout`. Everything after `router.use(auth.requireLogin)` needs a session.
+  `PUT /api/account/name`, `PUT /api/account/password`. No sign-up page.
+- Frontend: `context/Auth.jsx` (shows `pages/Login.jsx` until signed in), `pages/Account.jsx`, `lib/api.js` `send()`; sign out in the sidebar,
+  on phones only on the account page. `components/WarehouseScene.jsx` = animated bird's-eye scene of a blind spot, half warehouse, half factory
+  (loud stamping press at the blind corner; the worker never reacts, the vehicle stops; conveyor, palletising arm; one loop = 4 cartons = 8 press strokes): the sight cone is
+  ray-cast against the racks, three stacked SVG layers (floor, static racks, moving parts), illustration only, no live data.
+  Login page only: Geist font (bundled) and forest green `--brand: #154d33`.
+- Planned next: worker details (name, employee ID, emergency contact) and incident notes. HTTPS on EC2 is still missing.

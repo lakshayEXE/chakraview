@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
+import { useAuth } from '../context/Auth';
 import { useLiveData } from '../context/LiveData';
 import { actionItems } from './NeedsAction';
 import Icon from './Icon';
@@ -13,6 +14,7 @@ const GROUPS = [
 
 export default function Sidebar({ collapsed, onToggle }) {
   const { state, online } = useLiveData();
+  const { user, signOut } = useAuth();
   const [tip, setTip] = useState(null);
   const actions = state ? actionItems(state) : [];
   const feed = state?.feed;
@@ -84,6 +86,16 @@ export default function Sidebar({ collapsed, onToggle }) {
             <span className="fade">{cloud}</span>
             <span className="side-value fade">{!online ? 'Offline' : connected ? 'Connected' : 'Not connected'}</span>
           </div>
+        </div>
+
+        <div className="side-user">
+          <NavLink to="/account" aria-label={`My account, ${user.name}`} {...hint(user.name)}>
+            <Icon name="user" size={16} />
+            <span className="fade">{user.name}</span>
+          </NavLink>
+          <button className="side-signout fade" onClick={signOut} aria-label="Sign out" title="Sign out" tabIndex={collapsed ? -1 : 0}>
+            <Icon name="logout" size={16} />
+          </button>
         </div>
       </div>
       {tip && <span className="side-tip" style={{ top: tip.top, left: tip.left }}>{tip.label}</span>}

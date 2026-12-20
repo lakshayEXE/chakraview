@@ -76,6 +76,13 @@
     "saveEverySec": 5,
     "maxBuckets": 2000
   },
+  "auth": {
+    "sessionHours": 12,
+    "minPassword": 8,
+    "maxAttempts": 5,
+    "lockMinutes": 5,
+    "checkEverySec": 2
+  },
   "limits": {
     "ultrasonic_distance": [0.02, 4.5],
     "motor_pwm": [0, 255],

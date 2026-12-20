@@ -3,6 +3,7 @@ const http = require('http');
 const path = require('path');
 const express = require('express');
 const { Server } = require('socket.io');
+const auth = require('./auth');
 const config = require('./config');
 const mqtt = require('./mqtt');
 const engine = require('./engine');
@@ -12,17 +13,17 @@ const routes = require('./routes');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: '*' } });
+const io = new Server(server);
+auth.protectSockets(io);
 
-app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
 app.use(express.json());
 app.use('/api', routes);
+app.use('/api', (err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status ?? 500;
+  if (status >= 500) console.error(`Request failed: ${err.message}`);
+  res.status(status).json({ error: err.public ? err.public : status >= 500 ? 'Something went wrong on the server' : 'The request was not valid' });
+});
 
 const dist = path.join(__dirname, '..', '..', 'frontend', 'dist');
 if (fs.existsSync(dist)) {

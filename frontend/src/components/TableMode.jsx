@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { API_URL, useLiveData } from '../context/LiveData';
+import { useLiveData } from '../context/LiveData';
+import { send } from '../lib/api';
 
 export default function TableMode() {
   const { state } = useLiveData();
@@ -10,12 +11,8 @@ export default function TableMode() {
     const onKey = (e) => {
       if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.key.toLowerCase() !== 't') return;
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
-      fetch(`${API_URL}/api/table-mode`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ on: !on }),
-      })
-        .then((res) => setFailed(!res.ok))
+      send('POST', '/table-mode', { on: !on })
+        .then(() => setFailed(false))
         .catch(() => setFailed(true));
     };
     window.addEventListener('keydown', onKey);
