@@ -3,19 +3,23 @@ import { useEffect } from 'react';
 const GROW = { duration: 680, easing: 'cubic-bezier(0.6, 0, 0.16, 1)', fill: 'both' };
 const LEAVE = { duration: 240, easing: 'ease-out', fill: 'both' };
 const REVEAL_AT = 470;
+const FADE = { duration: 300, easing: 'ease-in-out', fill: 'both' };
+const LIFT_AT = 60;
 
 const frames = (count) => new Promise((done) => {
   const next = () => (count-- > 0 ? requestAnimationFrame(next) : done());
   next();
 });
 
-export function useEntry(root, ready, onEntered) {
+export function useEntry(root, move, onDone) {
   useEffect(() => {
-    if (!ready) return;
+    if (!move) return;
+    const leaving = move === 'out';
     const running = [];
     let live = true;
     const play = (node, keyframes, options) => {
-      const animation = node.animate(keyframes, options);
+      const back = leaving && { direction: 'reverse', delay: LIFT_AT + GROW.duration - options.duration };
+      const animation = node.animate(keyframes, { ...options, ...back });
       running.push(animation);
       return animation.finished.catch(() => {});
     };
@@ -47,18 +51,25 @@ export function useEntry(root, ready, onEntered) {
       const y = target.top - home.top - (mark.top - home.top) * scale;
       play(find('.login-brand'), [{ transform: 'none' }, { transform: `translate(${x}px, ${y}px) scale(${scale})` }], GROW);
 
+      if (leaving) {
+        running.push(root.current.animate([{ opacity: 0 }, { opacity: 1 }], FADE));
+        await Promise.all(running.map((animation) => animation.finished)).catch(() => {});
+        if (live) onDone();
+        return;
+      }
+
       await new Promise((done) => setTimeout(done, REVEAL_AT));
       if (!live) return;
       document.documentElement.dataset.entry = 'play';
-      await play(root.current, [{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-in-out', fill: 'both' });
-      if (live) onEntered();
+      await play(root.current, [{ opacity: 1 }, { opacity: 0 }], FADE);
+      if (live) onDone();
     };
 
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) onEntered();
-    else run().catch(onEntered);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) onDone();
+    else run().catch(onDone);
     return () => {
       live = false;
       running.forEach((animation) => animation.cancel());
     };
-  }, [ready]);
+  }, [move]);
 }

@@ -375,5 +375,6 @@ charger (37, 1.5). heading in degrees: 0 = +x, 90 = +y (down).
   Green = running/safe, amber = slowed, red = danger, also for vehicles on the map. No picture in the sidebar (tried, user disliked it).
   `components/StatusNow.jsx` = the big status on the front page (all clear / slowed / stopped / fallen / no connection / waiting).
   Vehicles and Workers pages = one small card each (`components/UnitCard.jsx`): status, reason, three numbers. Keep it short, the rest is on the detail page. Overview = big map (`FloorMap.jsx` live units over `FloorPlan.jsx` racks/areas from `config.json` floor), who is close to whom, map guide; no worker list there. Spacing on every page comes from `--space` / `--pad`; keep it airy (user, 2026-12-21).
+  Sign-out plays the same transition in reverse (`lib/entry.js`, `entry === 'leaving'` in `Auth.jsx`); the server session is closed first.
   Font: Geist everywhere (bundled, imported in `main.jsx`). Login page only: forest green `--brand: #154d33`.
 - Planned next: worker details (name, employee ID, emergency contact) and incident notes. HTTPS on EC2 is still missing.

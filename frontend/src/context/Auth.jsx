@@ -11,6 +11,7 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [failed, setFailed] = useState(false);
   const [entry, setEntry] = useState(null);
+  const [leaver, setLeaver] = useState(null);
 
   const check = useCallback(
     () =>
@@ -25,8 +26,19 @@ export function AuthProvider({ children }) {
     setEntry('loading');
     setUser(user);
   }, [setUser]);
-  const arrive = useCallback(() => setEntry((now) => now && 'ready'), []);
-  const signOut = useCallback(() => send('POST', '/logout').then(() => setUser(null)).catch(check), [check, setUser]);
+  const arrive = useCallback(() => setEntry((now) => (now === 'loading' ? 'ready' : now)), []);
+  const settle = useCallback(() => { setEntry(null); setLeaver(null); }, []);
+  const signOut = useCallback(
+    () =>
+      send('POST', '/logout')
+        .then(() => {
+          setLeaver(session?.user ?? null);
+          setEntry('leaving');
+          setUser(null);
+        })
+        .catch(check),
+    [check, setUser, session]
+  );
 
   useEffect(() => { check(); }, [check]);
   useEffect(() => {
@@ -40,17 +52,17 @@ export function AuthProvider({ children }) {
     if (!entry && page.entry) page.entry = 'play';
     const timer =
       entry === 'loading' ? setTimeout(arrive, DATA_WAIT)
-      : entry === 'ready' ? setTimeout(() => setEntry(null), ENTRY_LIMIT)
+      : entry ? setTimeout(settle, ENTRY_LIMIT)
       : setTimeout(() => { delete page.entry; }, SETTLE);
     return () => clearTimeout(timer);
-  }, [entry, arrive]);
+  }, [entry, arrive, settle]);
 
   if (!session && !failed) return null;
-  const user = session?.user ?? null;
+  const user = session?.user ?? leaver;
   return (
     <AuthContext.Provider value={{ user, setUser, signIn, arrive, signOut, check }}>
       {user && children}
-      {(!user || entry) && <Login offline={failed} noAccounts={!!session?.noAccounts} entry={entry} onEntered={() => setEntry(null)} />}
+      {(!user || entry) && <Login offline={failed} noAccounts={!!session?.noAccounts} entry={entry} onSettled={settle} />}
     </AuthContext.Provider>
   );
 }
