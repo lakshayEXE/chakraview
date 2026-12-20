@@ -4,7 +4,6 @@ import { useAuth } from '../context/Auth';
 import { useLiveData } from '../context/LiveData';
 import { actionItems } from './NeedsAction';
 import Icon from './Icon';
-import { mmss } from '../lib/format';
 
 const GROUPS = [
   ['Monitor', [['/', 'Dashboard', 'dashboard'], ['/overview', 'Overview', 'map'], ['/incidents', 'Incidents', 'alert']]],
@@ -17,11 +16,7 @@ export default function Sidebar({ collapsed, onToggle }) {
   const { user, signOut } = useAuth();
   const [tip, setTip] = useState(null);
   const actions = state ? actionItems(state) : [];
-  const feed = state?.feed;
-  const hardware = (state?.nodes ?? []).filter((n) => n.source === 'hardware');
-  const cloud = state?.settings.mock ? 'Local broker' : 'AWS IoT Core';
-  const connected = online && state?.settings.cloudConnected;
-  const history = online ? state?.settings.history : null;
+  const status = online && state?.settings.cloudConnected ? 'Online' : 'Offline';
   const toggleLabel = collapsed ? 'Open sidebar' : 'Close sidebar';
 
   const hint = (label) => ({
@@ -61,32 +56,12 @@ export default function Sidebar({ collapsed, onToggle }) {
           ))}
         </nav>
 
-        <div className="side-foot">
-          <div className="side-row" {...hint(feed?.active ? 'Shift running' : 'No shift running')}>
-            <i className={`status-dot ${feed?.active ? 'live' : ''}`} />
-            <span className="fade">{feed?.active ? 'Shift running' : 'No shift running'}</span>
-            {feed?.active && <span className="side-value fade">{mmss(state.stats.elapsed)}</span>}
-          </div>
-          {hardware.length > 0 && (
-            <div className="side-row" {...hint('Hardware')}>
-              <i className={`status-dot ${hardware.some((n) => n.connected) ? 'ok' : ''}`} />
-              <span className="fade">Hardware</span>
-              <span className="side-value fade">{hardware.filter((n) => n.connected).length}/{hardware.length} online</span>
-            </div>
-          )}
-          {history?.enabled && (
-            <div className="side-row" {...hint(history.ok ? 'History saved' : 'History not being saved')}>
-              <i className={`status-dot ${history.ok ? 'ok' : 'bad'}`} />
-              <span className="fade">History</span>
-              <span className="side-value fade">{history.ok ? 'Saving' : 'Not saving'}</span>
-            </div>
-          )}
-          <div className="side-row" {...hint(`${cloud} · ${connected ? 'Connected' : 'Not connected'}`)}>
-            <i className={`status-dot ${connected ? 'ok' : 'bad'}`} />
-            <span className="fade">{cloud}</span>
-            <span className="side-value fade">{!online ? 'Offline' : connected ? 'Connected' : 'Not connected'}</span>
-          </div>
-        </div>
+        {state && (
+          <p className="side-status" {...hint(status)}>
+            <i className={`status-dot ${status === 'Online' ? 'on' : ''}`} />
+            <span className="fade">{status}</span>
+          </p>
+        )}
 
         <div className="side-user">
           <NavLink to="/account" aria-label={`My account, ${user.name}`} {...hint(user.name)}>

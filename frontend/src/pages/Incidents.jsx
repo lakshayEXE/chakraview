@@ -59,7 +59,7 @@ export default function Incidents() {
 
       <div className="stats">
         <StatTile label="Critical" value={count((e) => e.level === 'danger')} tone={count((e) => e.level === 'danger') ? 'danger' : undefined} sub="Near-misses and falls" />
-        <StatTile label="Warning" value={count((e) => e.level === 'warning')} sub="Slowdowns, faults, battery" />
+        <StatTile label="Warning" value={count((e) => e.level === 'warning')} sub="Slowdowns and faults" />
         <StatTile label="Near-misses" value={count((e) => e.type === 'stop')} />
         <StatTile label="Falls" value={count((e) => e.type === 'fall' || e.type === 'sos')} />
         <StatTile label="Equipment problems" value={count((e) => e.type === 'fault' && e.level === 'warning')} />

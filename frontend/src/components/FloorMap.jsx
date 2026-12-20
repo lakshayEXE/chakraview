@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import FloorPlan from './FloorPlan';
 import { activityLabel, alertShort, fmt, percent, shortName, zoneLabel } from '../lib/format';
 
 const S = 20;
@@ -29,10 +30,8 @@ function VehicleTip({ v }) {
       <strong>{v.name} · {v.online ? COMMAND_TEXT[v.command] : 'Offline'}</strong>
       {v.online && <span className="muted">{v.reason}</span>}
       {v.posEstimated && <span className="muted">Real vehicle · position estimated from its speed</span>}
-      <span>Speed {fmt(v.speed)} m/s · allowed {Math.round(v.speedLimit * 100)}%</span>
-      <span>Acceleration {fmt(v.ax)} m/s²</span>
+      <span>Speed {fmt(v.speed)} m/s</span>
       <span>Battery {percent(v.battery)}</span>
-      <span>Stop zone {fmt(v.envelope)} m · slow-down zone {fmt(v.warning)} m</span>
       {near.map((p) => (
         <span key={p.workerId}>{p.workerName}: {zoneLabel[p.zone].toLowerCase()}, {fmt(p.los ? p.distance : p.estimate)} m</span>
       ))}
@@ -69,7 +68,6 @@ export default function FloorMap({ floor, vehicles, workers, focus, compact = fa
   const H = floor.height * S;
   const placedV = vehicles.filter((v) => v.pos);
   const placedW = workers.filter((w) => w.pos);
-  const missing = vehicles.length + workers.length - placedV.length - placedW.length;
   const byWorker = Object.fromEntries(placedW.map((w) => [w.id, w]));
   const dim = (id, related) => focus && focus !== id && !related;
 
@@ -93,31 +91,7 @@ export default function FloorMap({ floor, vehicles, workers, focus, compact = fa
   return (
     <div className={`floormap ${compact ? 'floormap-compact' : ''}`} ref={box}>
       <svg viewBox={`0 0 ${W} ${H}`} className="floor">
-        <rect x="0" y="0" width={W} height={H} className="floor-bg" />
-        {floor.areas.map((a) => (
-          <g key={a.name}>
-            <rect x={a.rect[0] * S} y={a.rect[1] * S} width={a.rect[2] * S} height={a.rect[3] * S} className={`area area-${a.kind}`} />
-            <text x={(a.rect[0] + a.rect[2] / 2) * S} y={(a.rect[1] + a.rect[3] / 2) * S + 4} className="area-label">
-              {a.name}
-            </text>
-          </g>
-        ))}
-        {floor.racks.map((r) => (
-          <g key={r.name}>
-            <rect x={r.rect[0] * S} y={r.rect[1] * S} width={r.rect[2] * S} height={r.rect[3] * S} rx="2" className="rack" />
-            <text x={(r.rect[0] + r.rect[2] / 2) * S} y={(r.rect[1] + r.rect[3] / 2) * S + 4} className="rack-label">
-              {r.name}
-            </text>
-          </g>
-        ))}
-        {floor.aisles.map((a) => (
-          <g key={a.name}>
-            <line x1={7 * S} x2={33 * S} y1={a.y * S} y2={a.y * S} className="aisle-line" />
-            <text x={33.6 * S} y={a.y * S + 4} className="aisle-label">
-              {a.name}
-            </text>
-          </g>
-        ))}
+        <FloorPlan floor={floor} labels={!compact} />
 
         {links.map(({ v, w, zone }) => (
           <line
@@ -145,11 +119,11 @@ export default function FloorMap({ floor, vehicles, workers, focus, compact = fa
               {v.online && v.warning > 0 && <circle r={v.warning * S} className={`map-warning ${near ? 'active' : ''}`} />}
               {v.online && v.envelope > 0 && <circle r={v.envelope * S} className={`map-stop ${status === 'stop' ? 'active' : ''}`} />}
               <g className="map-turn" style={{ transform: `rotate(${angle}deg)` }}>
-                <rect x={-0.6 * S} y={-0.4 * S} width={1.2 * S} height={0.8 * S} rx="3" className="map-body" />
-                <path d={`M${0.6 * S - 2} ${-0.25 * S} L${0.6 * S + 5} 0 L${0.6 * S - 2} ${0.25 * S} Z`} className="map-nose" />
+                <rect x="-16" y="-11" width="32" height="22" rx="5" className="map-body" />
+                <rect x="7" y="-7" width="4.5" height="14" rx="1.5" className="map-front" />
               </g>
               <circle r={0.9 * S} className="map-hit" />
-              <text y={-0.75 * S} className="map-label">
+              <text y={compact ? -22 : -19} className="map-label">
                 {shortName(v.name)}
               </text>
             </g>
@@ -166,16 +140,16 @@ export default function FloorMap({ floor, vehicles, workers, focus, compact = fa
               onClick={() => navigate(`/workers/${w.id}`)}
               {...hover('w', w.id)}
             >
-              {(status === 'warn' || status === 'danger' || status === 'fall') && <circle r={0.4 * S} className="map-ripple" />}
-              {w.posEstimated && <circle r={0.75 * S} className="map-estimate" />}
-              <circle r={0.4 * S} className="map-dot" />
-              {status === 'fall' && (
-                <text y="4" className="map-fall">
-                  !
-                </text>
+              {(status === 'warn' || status === 'danger' || status === 'fall') && <circle r="12" className="map-ripple" />}
+              {w.posEstimated && <circle r="16" className="map-estimate" />}
+              <circle r="11" className="map-dot" />
+              {status === 'fall' ? (
+                <text y="4.5" className="map-fall">!</text>
+              ) : (
+                <path d="M0-6a2.9 2.9 0 1 1 0 5.8a2.9 2.9 0 1 1 0-5.8zM-5 5.8a5 5 0 0 1 10 0z" className="map-person" />
               )}
               <circle r={0.9 * S} className="map-hit" />
-              <text y={0.4 * S + 13} className="map-label">
+              <text y={w.pos.y * S > H - 34 ? -17 : compact ? 29 : 25} className="map-label">
                 {shortName(w.name)}
               </text>
             </g>
@@ -187,19 +161,7 @@ export default function FloorMap({ floor, vehicles, workers, focus, compact = fa
           {tipVehicle ? <VehicleTip v={tipVehicle} /> : <WorkerTip w={tipWorker} />}
         </div>
       )}
-      {!compact && (
-        <p className="legend">
-          <span><i className="swatch swatch-map-vehicle" />Vehicle (arrow = direction)</span>
-          <span><i className="swatch swatch-warning" />Slow-down zone: slow + band vibrates</span>
-          <span><i className="swatch swatch-stop" />Stop zone: minimum stopping distance</span>
-          <span><i className="swatch swatch-worker" />Worker</span>
-          <span><i className="swatch swatch-vibe" />Band vibrating</span>
-          <span><i className="swatch swatch-fall" />Fallen</span>
-          {workers.some((w) => w.posEstimated) && <span><i className="swatch swatch-estimate" />Real band, position estimated</span>}
-          {vehicles.some((v) => v.posEstimated) && <span>Real vehicle: position estimated from its speed</span>}
-          {missing > 0 && <span>{missing} not on the map yet (no position)</span>}
-        </p>
-      )}
+      {!compact && !placedV.length && !placedW.length && <p className="map-empty"><span>Waiting for the first vehicle or worker</span></p>}
     </div>
   );
 }

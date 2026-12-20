@@ -7,19 +7,17 @@ import Icon from '../components/Icon';
 import Loading from '../components/Loading';
 import Meter from '../components/Meter';
 import NeedsAction, { actionItems } from '../components/NeedsAction';
+import StatusNow from '../components/StatusNow';
 import StatTile from '../components/StatTile';
 import TimelineChart from '../components/TimelineChart';
 import { SERIES } from './Report';
-import { activityLabel, activityTone, clock, commandLabel, commandTone, fmt, scoreLabel, scoreTone, seconds } from '../lib/format';
-import { timeLost } from './Vehicles';
+import { activityLabel, activityTone, clock, commandLabel, commandTone, fmt, scoreLabel, scoreTone, seconds, timeLost } from '../lib/format';
 
 export default function Dashboard() {
-  const { state } = useLiveData();
+  const { state, online } = useLiveData();
   if (!state) return <Loading />;
   const { vehicles, workers, events, stats, settings, feed } = state;
-  const hasData = vehicles.some((v) => v.lastSeen) || workers.some((w) => w.lastSeen);
   const actions = actionItems(state);
-  const down = workers.filter((w) => w.sos);
   const tone = scoreTone(stats.score, settings.report);
   const lost = vehicles.reduce((sum, v) => sum + timeLost(v), 0);
 
@@ -31,7 +29,7 @@ export default function Dashboard() {
           <p className="muted">
             {feed.startedAt
               ? `Shift started ${clock(feed.startedAt)} · ${feed.active ? `running for ${seconds(stats.elapsed)}` : `ended ${clock(feed.endedAt)}`}`
-              : 'Waiting for the shift to start'}
+              : new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
         </div>
         <div className="head-actions">
@@ -40,21 +38,15 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {!hasData && <div className="notice">No sensor data yet. Live data appears here as soon as the vehicles and worker bands start sending.</div>}
-      {down.length > 0 && (
-        <Link to={down.length === 1 ? `/workers/${down[0].id}` : '/workers'} className="notice notice-danger">
-          <strong>{down.map((w) => w.name).join(', ')} {down.length === 1 ? 'has fallen and is' : 'have fallen and are'} not moving.</strong> Send help now.
-          <span className="notice-link">View →</span>
-        </Link>
-      )}
-
-      <div className="stats">
-        <StatTile label="Safety score" value={stats.score} tone={tone} sub={`${scoreLabel[tone]} · out of 100`} />
-        <StatTile label="Near-misses" value={stats.nearMisses} tone={stats.nearMisses ? 'danger' : undefined} sub="Stopped for a worker" />
-        <StatTile label="Falls" value={stats.falls} tone={stats.falls ? 'danger' : undefined} sub={stats.sos ? `${stats.sos} not moving` : 'Detected by bands'} />
-        <StatTile label="Slowdowns" value={stats.slowdowns} sub="Worker close by" />
-        <StatTile label="Vehicles active" value={`${stats.vehiclesActive}/${stats.vehiclesTotal}`} sub={`${seconds(lost)} lost to safety`} />
-        <StatTile label="On shift" value={`${stats.workersOnShift}/${stats.workersTotal}`} sub={`${stats.bandAlerts} band alerts sent`} />
+      <div className="now-row">
+        <StatusNow state={state} online={online} />
+        <div className="stats">
+          <StatTile label="Safety score" value={stats.score} tone={tone} sub={`${scoreLabel[tone]} · out of 100`} />
+          <StatTile label="Near-misses" value={stats.nearMisses} tone={stats.nearMisses ? 'danger' : undefined} sub="Stopped in time" />
+          <StatTile label="Falls" value={stats.falls} tone={stats.falls ? 'danger' : undefined} sub={stats.sos ? `${stats.sos} not moving` : 'Detected by bands'} />
+          <StatTile label="Slowdowns" value={stats.slowdowns} sub="Worker close by" />
+          <StatTile label="Time lost" value={seconds(lost)} sub="Stopped or slowed" />
+        </div>
       </div>
 
       <div className="fit-grid">
@@ -73,7 +65,7 @@ export default function Dashboard() {
                 <li key={v.id}>
                   <Link to={`/vehicles/${v.id}`} className="row-main">
                     <strong>{v.name}{v.source === 'hardware' && <span className="tag">Hardware</span>}</strong>
-                    <span className="muted small">{v.online ? `${fmt(v.speed)} m/s · ${v.reason}` : 'No live data'}</span>
+                    <span className="muted small">{v.online ? v.reason : 'No live data'}</span>
                   </Link>
                   <Meter value={v.battery} low={v.lowBattery} />
                   <Badge tone={v.online ? commandTone[v.command] : 'neutral'}>{v.online ? commandLabel[v.command] : 'Offline'}</Badge>

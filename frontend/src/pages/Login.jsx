@@ -5,15 +5,6 @@ import { useAuth } from '../context/Auth';
 import { send } from '../lib/api';
 import { useEntry } from '../lib/entry';
 
-function Brand() {
-  return (
-    <div className="login-brand">
-      <span className="brand-mark" />
-      <span>CHAKRAVIEW</span>
-    </div>
-  );
-}
-
 export default function Login({ offline, noAccounts, entry, onEntered }) {
   const { signIn } = useAuth();
   const root = useRef(null);
@@ -42,7 +33,10 @@ export default function Login({ offline, noAccounts, entry, onEntered }) {
     <div ref={root} className={entry ? 'login over' : 'login'} inert={!!entry}>
       <section className="login-hero">
         <WarehouseScene />
-        <Brand />
+        <div className="login-brand">
+          <span className="brand-mark" />
+          <span>CHAKRAVIEW</span>
+        </div>
         <p className="login-pitch">Live safety monitoring for blind spots and loud areas in factories and warehouses.</p>
       </section>
       <main className="login-sheet">
@@ -60,7 +54,7 @@ export default function Login({ offline, noAccounts, entry, onEntered }) {
           <button className="login-submit" disabled={busy}>{busy ? <><i className="spinner" />Signing in</> : 'Sign in'}</button>
         </form>
       </main>
-      {entry && <div className="login-wash" aria-hidden="true"><Brand /></div>}
+      {entry && <div className="login-wash" />}
     </div>
   );
 }

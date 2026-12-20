@@ -10,8 +10,7 @@ import StatTile from '../components/StatTile';
 import StateBar from '../components/StateBar';
 import Vibration from '../components/Vibration';
 import FloorMap from '../components/FloorMap';
-import { activityLabel, activityTone, ago, alertShort, alertTone, away, minutes, percent, seconds, zoneLabel, zoneTone } from '../lib/format';
-import { activityParts } from './Workers';
+import { activityLabel, activityParts, activityTone, ago, alertShort, alertTone, away, minutes, percent, seconds, zoneLabel, zoneTone } from '../lib/format';
 
 export default function Worker() {
   const { id } = useParams();

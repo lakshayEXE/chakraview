@@ -64,9 +64,9 @@ export default function Shift() {
 
       <div className="stats">
         <StatTile label="Safety score" value={summary.score} tone={tone} sub={`${scoreLabel[tone]} · out of 100`} />
-        <StatTile label="Near-misses" value={summary.nearMisses} tone={summary.nearMisses ? 'danger' : undefined} sub="Vehicle stopped for a worker" />
+        <StatTile label="Near-misses" value={summary.nearMisses} tone={summary.nearMisses ? 'danger' : undefined} sub="Stopped in time" />
         <StatTile label="Slowdowns" value={summary.slowdowns} sub="Worker in warning zone" />
-        <StatTile label="Falls" value={summary.falls} tone={summary.falls ? 'danger' : undefined} sub={`${summary.sos} not moving after the fall`} />
+        <StatTile label="Falls" value={summary.falls} tone={summary.falls ? 'danger' : undefined} sub={`${summary.sos} did not get up`} />
         <StatTile label="Vibration alerts" value={summary.bandAlerts} sub="Sent to workers' bands" />
         <StatTile label="Equipment problems" value={summary.faults} tone={summary.faults ? 'warning' : undefined} sub="Sensors not working" />
       </div>

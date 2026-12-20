@@ -4,8 +4,7 @@ import Card from '../components/Card';
 import Loading from '../components/Loading';
 import StatTile from '../components/StatTile';
 import TimelineChart from '../components/TimelineChart';
-import { clock, fmt, scoreLabel, scoreTone, seconds } from '../lib/format';
-import { timeLost } from './Vehicles';
+import { clock, fmt, scoreLabel, scoreTone, seconds, timeLost } from '../lib/format';
 
 export const SERIES = [
   { key: 'nearMisses', label: 'Near-misses', tone: 'danger' },
@@ -36,9 +35,9 @@ export default function Report() {
 
       <div className="stats">
         <StatTile label="Safety score" value={stats.score} tone={tone} sub={`${scoreLabel[tone]} · out of 100`} />
-        <StatTile label="Near-misses" value={stats.nearMisses} tone={stats.nearMisses ? 'danger' : undefined} sub="Vehicle stopped for a worker" />
+        <StatTile label="Near-misses" value={stats.nearMisses} tone={stats.nearMisses ? 'danger' : undefined} sub="Stopped in time" />
         <StatTile label="Slowdowns" value={stats.slowdowns} sub="Worker in warning zone" />
-        <StatTile label="Falls" value={stats.falls} tone={stats.falls ? 'danger' : undefined} sub={`${stats.sos} not moving after the fall`} />
+        <StatTile label="Falls" value={stats.falls} tone={stats.falls ? 'danger' : undefined} sub={`${stats.sos} did not get up`} />
         <StatTile label="Vibration alerts" value={stats.bandAlerts} sub="Sent to workers' bands" />
         <StatTile label="Equipment problems" value={stats.faults} tone={stats.faults ? 'warning' : undefined} sub="Sensors not working" />
       </div>
@@ -99,7 +98,7 @@ export function WorkerTable({ workers }) {
               <th className="num">Near-misses</th>
               <th className="num">Danger zone</th>
               <th className="num">Warning zone</th>
-              <th className="num">Vibration alerts</th>
+              <th className="num">Alerts</th>
               <th className="num">Falls</th>
             </tr>
           </thead>

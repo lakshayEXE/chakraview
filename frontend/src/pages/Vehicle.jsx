@@ -12,8 +12,7 @@ import StateBar from '../components/StateBar';
 import ZoneBar from '../components/ZoneBar';
 import FloorMap from '../components/FloorMap';
 import VehicleRadar from '../components/VehicleRadar';
-import { commandLabel, commandTone, fmt, minutes, percent, seconds } from '../lib/format';
-import { stateParts, timeLost } from './Vehicles';
+import { commandLabel, commandTone, fmt, minutes, percent, seconds, stateParts, timeLost } from '../lib/format';
 
 export default function Vehicle() {
   const { id } = useParams();

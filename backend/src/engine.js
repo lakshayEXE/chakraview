@@ -588,7 +588,7 @@ function evaluate(t, triggerSentAt) {
     const worst = w.pairs.reduce((a, p) => (!a || ZONE_RANK[p.zone] > ZONE_RANK[a.zone] ? p : a), null);
     const alert = worst ? ALERT_FOR_ZONE[worst.zone] : 'NONE';
     if (ALERT_RANK[alert] < ALERT_RANK[w.alert] && t - w.alertT < Z.commandHoldSec) continue;
-    const reason = alert === 'NONE' ? null : `${worst.vehicleName} ${alert === 'DANGER' ? 'about to hit you' : 'approaching'}`;
+    const reason = alert === 'NONE' ? null : `${worst.vehicleName} ${alert === 'DANGER' ? 'very close' : 'approaching'}`;
     if (alert !== w.alert) setAlert(w, alert, reason, t, triggerSentAt, worst?.vehicleId);
     else if (alert !== 'NONE') [w.alertReason, w.alertVehicleId, w.alertT] = [reason, worst.vehicleId, t];
   }

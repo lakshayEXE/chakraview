@@ -1,11 +1,11 @@
 import { alertLabel } from '../lib/format';
 
-export default function Vibration({ level, compact = false }) {
+export default function Vibration({ level }) {
   if (!level || level === 'NONE') return null;
   return (
-    <span className={`vibe vibe-${level.toLowerCase()}`} title={alertLabel[level]}>
+    <span className={`vibe vibe-${level.toLowerCase()}`}>
       <i className="vibe-dot" />
-      {compact ? 'Vibrating' : alertLabel[level]}
+      {alertLabel[level]}
     </span>
   );
 }

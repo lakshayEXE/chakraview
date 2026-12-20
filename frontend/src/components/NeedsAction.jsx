@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import FitList from './FitList';
+import Icon from './Icon';
 import { percent } from '../lib/format';
 
 export function actionItems(state) {
@@ -22,7 +23,7 @@ export function actionItems(state) {
 }
 
 export default function NeedsAction({ items, fit = false }) {
-  if (!items.length) return <p className="empty">Nothing needs attention</p>;
+  if (!items.length) return <p className="empty all-good"><Icon name="check" size={14} />Nothing needs attention</p>;
   const List = fit ? FitList : 'ul';
   return (
     <List className="events" {...(fit && { paged: true })}>

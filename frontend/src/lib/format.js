@@ -20,6 +20,19 @@ export const shortName = (name) => name.replace('Worker ', 'W').replace('Vehicle
 
 export const commandTone = { RUN: 'success', SLOW: 'warning', STOP: 'danger' };
 export const commandLabel = { RUN: 'Running', SLOW: 'Slowed', STOP: 'Stopped' };
+export const timeLost = (v) => v.stateTime.SLOW * 0.5 + v.stateTime.STOP;
+export const stateParts = (v) => [
+  { label: 'Running', value: v.stateTime.RUN, tone: 'success' },
+  { label: 'Slowed', value: v.stateTime.SLOW, tone: 'warning' },
+  { label: 'Stopped', value: v.stateTime.STOP, tone: 'danger' },
+];
+export const activityParts = (w) => [
+  { label: 'Idle', value: w.activityTime.idle, tone: 'neutral' },
+  { label: 'Walking', value: w.activityTime.walking, tone: 'accent' },
+  { label: 'Running', value: w.activityTime.running, tone: 'warning' },
+  { label: 'Fallen', value: w.activityTime.fall, tone: 'danger' },
+];
+export const offlineNote = (unit) => (unit.lastSeen ? `Last signal ${ago(unit.lastSeen)}` : 'Waiting for its first signal');
 export const zoneTone = { clear: 'neutral', detected: 'accent', warning: 'warning', danger: 'danger' };
 export const zoneLabel = { clear: 'Out of range', detected: 'In range', warning: 'Warning zone', danger: 'Danger zone' };
 export const alertTone = { NONE: 'neutral', WARN: 'warning', DANGER: 'danger' };

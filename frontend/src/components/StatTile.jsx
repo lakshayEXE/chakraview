@@ -28,7 +28,7 @@ export default function StatTile({ label, value, sub, tone }) {
   return (
     <div className={`stat ${tone ? `stat-${tone}` : ''}`}>
       <span className="stat-label">{label}</span>
-      <span key={typeof value === 'number' ? 'n' : value} className="stat-value">{shown}</span>
+      <span className="stat-value">{shown}</span>
       {sub && <span className="stat-sub">{sub}</span>}
     </div>
   );
