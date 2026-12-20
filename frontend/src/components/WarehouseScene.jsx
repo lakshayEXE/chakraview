@@ -22,23 +22,32 @@ const DRIVE = [[SLOW_AT, 3, 3], [STOP_AT - SLOW_AT, 3, 1.3], [0.9, 1.3, 0], [GO_
 
 const GAP = 1.5;
 const BAY = 1.7;
-const BAYS = 10;
-const BLOCKS = [-19.7, -12.1, -4.5, 3, 10.6];
 const DEPTH = 2.9;
-const FACTORY = -4.5;
-const FACTORY_WALLS = [[1.65, 3.03, -3.1, -1.74], [6.7, 14.6, -3.1, -1.8]];
-const WALLS = BLOCKS.flatMap((y) => [[-GAP - BAYS * BAY, -GAP, y, y + DEPTH], ...(y === FACTORY ? FACTORY_WALLS : [[GAP, GAP + BAYS * BAY, y, y + DEPTH]])]);
+const RACKS = [
+  { x: -18.5, y: -4.5, bays: 8 },
+  { x: GAP, y: -4.5, bays: 10 },
+  { x: -18.5, y: 3, bays: 10 },
+  { x: GAP, y: 3, bays: 10 },
+];
+const WALLS = [[-18.5, -GAP, -4.5, -1.6], [GAP, 18.5, -4.5, -1.6], [-18.5, -GAP, 3, 5.9], [GAP, 18.5, 3, 5.9]];
 
 const CYCLE = LOOP / 4;
 const PICK_AT = 0.6;
 const DROP_AT = 2.3;
 const BELT_SPEED = 0.7;
-const BELT = { from: 2.8, to: 9.4, y: -4.4, width: 0.8, top: 0.75 };
-const ARM = { x: 3.95, y: -2.6, shoulder: 0.75, link: 1.08 };
-const PICK = [3.55, -4, BELT.top + 0.5];
-const DROPS = [[2.02, -2.75], [2.66, -2.75], [2.02, -2.12], [2.66, -2.12]].map(([x, y]) => [x, y, 1.2]);
+const SPACING = CYCLE * BELT_SPEED;
+const BELT = { from: -15, to: 9, y: -10.1, width: 0.8, top: 0.75 };
+const ARM = { x: -2.6, y: -8.3, shoulder: 0.75, link: 1.08 };
+const PICK = [-3, -9.7, BELT.top + 0.5];
+const PASSING = Array.from({ length: 9 }, (_, i) => PICK[0] + PICK_AT * BELT_SPEED + (i - 4.5) * SPACING);
+const DROPS = [[-4.53, -8.45], [-3.89, -8.45], [-4.53, -7.82], [-3.89, -7.82]].map(([x, y]) => [x, y, 1.2]);
 const CARTON = 0.56;
-const PRESS_BAYS = 2;
+const PACKER = { x: 1.5, y: -10.42 };
+const PRINTER = { x: 2.2, y: -10.62, size: 0.42, height: 0.95 };
+const LABEL_X = 1.85;
+const LABEL_EVERY = CYCLE / 2;
+const LABEL_FROM = PICK_AT - (LABEL_X - PICK[0]) / BELT_SPEED + LOOP;
+const LABEL_HOLD = 0.4;
 const PRESS = { x: -3.9, X: -1.6, y: -3.9, Y: -1.75, side: 0.34, bed: 0.6, crown: 2.5, top: 3.2 };
 const STROKE = CYCLE / 2;
 const HIT = 0.5;
@@ -101,8 +110,32 @@ function cartonAt(index, t, tip) {
   return t < dropped ? tip : DROPS[index];
 }
 
+const reachTo = (x, y, z) => [((y - PACKER.y) * 0.866 * K) / PERSON_SCALE, ((x - PACKER.x) * 0.866 * K) / PERSON_SCALE, (z * K) / 2 / PERSON_SCALE];
+
+function packerAt(t) {
+  const age = (t + LOOP - LABEL_FROM % LABEL_EVERY) % LABEL_EVERY;
+  const onBox = (time) => LABEL_X - time * BELT_SPEED;
+  const path = (keys) => {
+    const k = Math.max(1, keys.findIndex(([time]) => time > age));
+    const [[t0, a], [t1, b]] = [keys[k - 1], keys[k]];
+    return a.map((v, i) => v + (b[i] - v) * ease((age - t0) / (t1 - t0)));
+  };
+  const top = PICK[2];
+  const press = (time) => reachTo(onBox(time), PICK[1], top);
+  const steady = (time) => reachTo(onBox(time) - CARTON / 2, PICK[1] - 0.1, top - 0.15);
+  const take = reachTo(PRINTER.x + PRINTER.size / 2, PRINTER.y + PRINTER.size / 2, PRINTER.height + 0.36);
+  const rest = [12, -11, 17];
+  const holding = age < LABEL_HOLD;
+  return {
+    right: holding ? press(age) : path([[LABEL_HOLD, press(LABEL_HOLD)], [0.85, take], [1.15, take], [LABEL_EVERY, press(0)]]),
+    left: holding ? steady(age) : path([[LABEL_HOLD, steady(LABEL_HOLD)], [0.85, rest], [1.3, rest], [LABEL_EVERY, steady(0)]]),
+    held: age > 1.05,
+  };
+}
+
 const SIGHT = 6.5;
-const RAYS = Array.from({ length: 53 }, (_, i) => ((i - 26) * 2.4 * Math.PI) / 180).map((a) => [Math.cos(a), Math.sin(a)]);
+const VIEW_ANGLE = 75;
+const RAYS = Array.from({ length: 53 }, (_, i) => ((i / 52 - 0.5) * VIEW_ANGLE * Math.PI) / 180).map((a) => [Math.cos(a), Math.sin(a)]);
 
 function sightFrom(x) {
   const corners = RAYS.map(([dx, dy]) => {
@@ -155,23 +188,21 @@ function Bay({ x, y, seed, front, last }) {
 }
 
 const Racks = memo(function Racks() {
-  return BLOCKS.flatMap((y, block) => {
-    const length = y === FACTORY ? BAYS - PRESS_BAYS : BAYS;
-    return (y === FACTORY ? [-GAP - BAYS * BAY] : [-GAP - BAYS * BAY, GAP]).flatMap((start, half) =>
-      Array.from({ length }, (_, bay) => {
-        const x = start + bay * BAY;
-        const [sx, sy] = at(x + BAY / 2, y + DEPTH / 2, 1.5);
-        if (Math.abs(sx) > 720 || Math.abs(sy + 60) > 560) return null;
-        const seed = block * 7 + half * 3 + bay * 5;
-        return (
-          <g key={`${block}-${half}-${bay}`} className="scene-bay" style={{ animationDelay: `${Math.round(Math.hypot(sx, sy + 60) * 0.9)}ms` }}>
-            <Bay x={x} y={y} seed={seed + 4} last={bay === length - 1} />
-            <Bay x={x} y={y + 1.5} seed={seed} front last={bay === length - 1} />
-          </g>
-        );
-      })
-    );
-  });
+  return RACKS.flatMap(({ x: start, y, bays }, row) =>
+    Array.from({ length: bays }, (_, bay) => {
+      const x = start + bay * BAY;
+      const [sx, sy] = at(x + BAY / 2, y + DEPTH / 2, 1.5);
+      if (Math.abs(sx) > 720 || Math.abs(sy + 60) > 560) return null;
+      const seed = row * 7 + bay * 5;
+      const last = bay === bays - 1;
+      return (
+        <g key={`${row}-${bay}`} className="scene-bay" style={{ animationDelay: `${Math.round(Math.hypot(sx, sy + 60) * 0.9)}ms` }}>
+          <Bay x={x} y={y} seed={seed + 4} last={last} />
+          <Bay x={x} y={y + 1.5} seed={seed} front last={last} />
+        </g>
+      );
+    })
+  );
 });
 
 const Floor = memo(function Floor() {
@@ -218,30 +249,24 @@ const Vehicle = memo(function Vehicle() {
 
 const KRAFT = { top: '#e9cfac', left: '#d3b188', right: '#b8966e' };
 const STEEL = { top: '#a1bbaf', left: '#7a9a8b', right: '#5e7c6e' };
-const PANEL = { top: '#387156', left: '#2a5d46', right: '#1f4b37' };
 
-function Carton({ part }) {
-  const half = CARTON / 2;
+function Label() {
   return (
-    <g data-part={part}>
-      <Box x={-half} y={-half} z={-0.5} w={CARTON} d={CARTON} h={0.46} {...KRAFT} />
-      <polygon points={points([-half, -0.04, -0.04], [half, -0.04, -0.04], [half, 0.04, -0.04], [-half, 0.04, -0.04])} fill="#cfa877" />
-    </g>
+    <>
+      <polygon points={points([-0.17, -0.17], [0.17, -0.17], [0.17, 0.17], [-0.17, 0.17])} fill="#ffffff" />
+      {[-0.09, 0.01].map((y) => <polygon key={y} points={points([-0.11, y], [0.11, y], [0.11, y + 0.05], [-0.11, y + 0.05])} fill="#2a4a3b" />)}
+    </>
   );
 }
 
-function Machine({ x, y, w, d, h }) {
-  const front = y + d;
+function Carton({ part, transform }) {
+  const half = CARTON / 2;
   return (
-    <>
-      <Box x={x} y={y} w={w} d={d} h={0.16} top="#163b2a" left="#163b2a" right="#113122" />
-      <Box x={x} y={y} z={0.16} w={w} d={d} h={h} {...PANEL} />
-      <polygon points={points([x + 0.2, front, 0.6], [x + w * 0.62, front, 0.6], [x + w * 0.62, front, h - 0.1], [x + 0.2, front, h - 0.1])} fill="#163b2a" />
-      <polygon className="scene-glow" points={points([x + 0.3, front, 0.7], [x + w * 0.62 - 0.1, front, 0.7], [x + w * 0.62 - 0.1, front, h - 0.2], [x + 0.3, front, h - 0.2])} fill="#518d71" />
-      <polygon points={points([x + w * 0.72, front, 0.95], [x + w - 0.16, front, 0.95], [x + w - 0.16, front, h - 0.1], [x + w * 0.72, front, h - 0.1])} fill="#1f4b37" />
-      <Box x={x + 0.25} y={y + 0.25} z={h + 0.16} w={w * 0.45} d={d - 0.5} h={0.16} top="#437e62" left="#2f674d" right="#21513b" />
-      <Box x={x + w - 0.4} y={y + 0.25} z={h + 0.16} w={0.14} d={0.14} h={0.5} {...POST} />
-    </>
+    <g data-part={part} transform={transform}>
+      <Box x={-half} y={-half} z={-0.5} w={CARTON} d={CARTON} h={0.46} {...KRAFT} />
+      <polygon points={points([-half, -0.04, -0.04], [half, -0.04, -0.04], [half, 0.04, -0.04], [-half, 0.04, -0.04])} fill="#cfa877" />
+      <g data-label=""><Label /></g>
+    </g>
   );
 }
 
@@ -312,7 +337,7 @@ const Conveyor = memo(function Conveyor() {
   const { from, to, y, width, top } = BELT;
   return (
     <>
-      {[from + 0.2, from + 2.4, from + 4.6].map((x) => <Box key={x} x={x} y={y + width - 0.14} w={0.14} d={0.14} h={top - 0.16} {...STEEL} />)}
+      {Array.from({ length: 11 }, (_, i) => from + 0.2 + i * 2.2).map((x) => <Box key={x} x={x} y={y + width - 0.14} w={0.14} d={0.14} h={top - 0.16} {...STEEL} />)}
       <Box x={from} y={y} z={top - 0.2} w={to - from} d={width} h={0.18} top="#1a4330" left="#a1bbaf" right="#7a9a8b" />
     </>
   );
@@ -329,18 +354,8 @@ const Rollers = memo(function Rollers() {
 const Pallet = memo(function Pallet() {
   return (
     <>
-      <Box x={1.65} y={-3.1} w={1.38} d={1.36} h={0.14} top="#b98a5c" left="#a5794e" right="#8a6440" />
-      {DROPS.map(([x, y]) => <Box key={`${x}${y}`} x={x - CARTON / 2} y={y - CARTON / 2} z={0.14} w={CARTON} d={CARTON} h={0.5} {...KRAFT} />)}
-    </>
-  );
-});
-
-const Machines = memo(function Machines() {
-  return (
-    <>
-      <Machine x={6.7} y={-3.1} w={2.3} d={1.3} h={1.45} />
-      <Machine x={9.5} y={-3.1} w={2.3} d={1.3} h={1.7} />
-      <Machine x={12.3} y={-3.1} w={2.3} d={1.3} h={1.45} />
+      <Box x={-4.9} y={-8.8} w={1.38} d={1.36} h={0.14} top="#b98a5c" left="#a5794e" right="#8a6440" />
+      {DROPS.map(([x, y]) => <Carton key={`${x}${y}`} transform={`translate(${at(x, y, 0.66).map((n) => n.toFixed(1)).join(' ')})`} />)}
     </>
   );
 });
@@ -349,15 +364,34 @@ const ArmBase = memo(function ArmBase() {
   return <Box x={ARM.x - 0.32} y={ARM.y - 0.32} w={0.64} d={0.64} h={0.5} {...STEEL} />;
 });
 
+const Printer = memo(function Printer() {
+  const { x, y, size, height } = PRINTER;
+  return (
+    <>
+      <Box x={x + 0.12} y={y + 0.12} w={size - 0.24} d={size - 0.24} h={height} {...STEEL} />
+      <Box x={x} y={y} z={height} w={size} d={size} h={0.3} top="#5c9179" left="#447a61" right="#31614a" />
+      <polygon points={points([x + 0.08, y + 0.1, height + 0.3], [x + size - 0.08, y + 0.1, height + 0.3], [x + size - 0.08, y + 0.28, height + 0.3], [x + 0.08, y + 0.28, height + 0.3])} fill="#ffffff" />
+    </>
+  );
+});
+
 function Factory() {
+  const packer = `translate(${at(PACKER.x, PACKER.y).map((n) => n.toFixed(1)).join(' ')}) scale(${PERSON_SCALE})`;
   return (
     <g className="scene-bay" style={{ animationDelay: '320ms' }}>
-      <g data-part="operator" color={COLORS.Running} transform={`translate(${at(5.9, -4.85).map((n) => n.toFixed(1)).join(' ')}) scale(${PERSON_SCALE})`}><Person /></g>
+      <g data-part="packer" transform={packer}><Person arms={false} /></g>
+      <Printer />
       <Conveyor />
       <g data-part="rollers"><Rollers /></g>
-      {[6, 5, 4].map((i) => <Carton key={i} part={`carton${i}`} />)}
+      <g data-part="passing">{PASSING.map((x) => <Carton key={x} transform={`translate(${at(x, PICK[1], PICK[2]).map((n) => n.toFixed(1)).join(' ')})`} />)}</g>
+      {[4, 5, 6, 7].map((i) => <Carton key={i} part={`carton${i}`} />)}
       <Pallet />
       <g data-part="stack">{[0, 1, 2, 3].map((i) => <Carton key={i} part={`carton${i}`} />)}</g>
+      <g data-part="packerArms" color={COLORS.Running} transform={packer}>
+        <g data-part="held"><g transform={`scale(${(1 / PERSON_SCALE).toFixed(3)})`}><Label /></g></g>
+        <Arm side={-1} />
+        <Arm side={1} />
+      </g>
       <ArmBase />
       <g fill="none" strokeLinecap="round" strokeLinejoin="round">
         <polyline data-part="armEdge" stroke="#133726" strokeWidth="17" />
@@ -365,37 +399,33 @@ function Factory() {
         <polyline data-part="armShade" stroke="#b3c5bd" strokeWidth="4" />
       </g>
       {[0, 1, 2].map((i) => <circle key={i} data-part={`joint${i}`} r={i === 2 ? 5 : 7} fill="#2e634a" stroke="#e5eeea" strokeWidth="2" />)}
-      <Box x={8.2} y={-4.6} w={1.9} d={1.2} h={1.5} {...PANEL} />
-      <polygon points={points([8.35, -3.4, 0.45], [9.95, -3.4, 0.45], [9.95, -3.4, 1.25], [8.35, -3.4, 1.25])} fill="#1f4b37" />
-      <Machines />
     </g>
   );
 }
-
-const BackVehicle = memo(function BackVehicle() {
-  return (
-    <>
-      <ellipse {...ring(1.55)} fill="#7cc4a2" fillOpacity="0.08" stroke="#7cc4a2" strokeOpacity="0.5" strokeWidth="1.5" />
-      <Box x={-0.95} y={-0.6} z={0.12} w={1.9} d={1.2} h={0.4} top="#cfddd7" left="#a2b8ae" right="#859f93" />
-      <Box x={-0.7} y={-0.45} z={0.52} w={1.4} d={0.9} h={0.8} {...CARTONS[2]} />
-    </>
-  );
-});
 
 const AHEAD = [-0.756, 0.655];
 const ASIDE = [0.756, 0.655];
 const SHOULDERS = (Math.atan2(ASIDE[1], ASIDE[0]) * 180) / Math.PI;
 const offset = (ahead, aside, up) => [AHEAD[0] * ahead + ASIDE[0] * aside, AHEAD[1] * ahead + ASIDE[1] * aside - up];
 
-const Person = memo(function Person({ carries }) {
+function Arm({ side }) {
+  return (
+    <>
+      <polyline data-limb="arm" data-side={side} fill="none" stroke={side > 0 ? '#fdf9ee' : '#ddd3b8'} strokeWidth="6.5" strokeLinecap="round" />
+      {side > 0 && <circle data-limb="wrist" r="4.2" fill="currentColor" stroke="#133726" strokeWidth="1.5" />}
+    </>
+  );
+}
+
+const Person = memo(function Person({ carries, arms = true }) {
   return (
     <>
       <ellipse cx="4" cy="2" rx="17" ry="12" fill="#081e14" opacity="0.4" />
       <g fill="none" strokeLinecap="round">
         <polyline data-limb="leg" data-side="-1" stroke="#6d897b" strokeWidth="8" />
         <polyline data-limb="leg" data-side="1" stroke="#8daa9c" strokeWidth="8" />
-        <polyline data-limb="arm" data-side="-1" stroke="#ddd3b8" strokeWidth="6.5" />
       </g>
+      {arms && <Arm side={-1} />}
       <g data-limb="body">
         <g transform={`translate(0 -25) rotate(${SHOULDERS.toFixed(1)})`}>
           <ellipse rx="14" ry="9" fill="#f8f2e2" />
@@ -413,8 +443,7 @@ const Person = memo(function Person({ carries }) {
         <circle cy="-36" r="9" fill="#ffd45c" />
         <path d={`M${(-AHEAD[0] * 7).toFixed(1)} ${(-36 - AHEAD[1] * 7).toFixed(1)}L${(AHEAD[0] * 7).toFixed(1)} ${(-36 + AHEAD[1] * 7).toFixed(1)}`} stroke="#fff0bd" strokeWidth="2.5" strokeLinecap="round" />
       </g>
-      <polyline data-limb="arm" data-side="1" fill="none" stroke="#fdf9ee" strokeWidth="6.5" strokeLinecap="round" />
-      <circle data-limb="wrist" r="4.2" fill="currentColor" stroke="#133726" strokeWidth="1.5" />
+      {arms && <Arm side={1} />}
     </>
   );
 });
@@ -468,7 +497,9 @@ export default function WarehouseScene() {
     const el = Object.fromEntries([...root.current.querySelectorAll('[data-part]')].map((n) => [n.dataset.part, n]));
     const limbsOf = (node) => [...node.querySelectorAll('[data-limb]')];
     const limbs = limbsOf(el.person);
-    const operator = limbsOf(el.operator);
+    const packer = [...limbsOf(el.packer), ...limbsOf(el.packerArms)];
+    const passing = [...el.passing.querySelectorAll('[data-label]')];
+    const labelled = (node, x) => { node.style.opacity = x <= LABEL_X ? 1 : 0; };
     const move = (node, [x, y], extra = '') => node.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})${extra}`);
     const resize = (node, r) => {
       const { rx, ry } = ring(r);
@@ -511,8 +542,6 @@ export default function WarehouseScene() {
       el.sight.style.opacity = shown;
       el.sightArea.setAttribute('points', sightFrom(x + 1.05));
 
-      move(el.back, at(15 - (t / LOOP) * 33, -7.4));
-
       const { height, since } = ramAt(t);
       const shake = Math.exp(-since * 9) * Math.sin(since * 70) * 1.6;
       move(el.press, [shake * 0.4, shake]);
@@ -529,14 +558,19 @@ export default function WarehouseScene() {
       });
       move(el.loud, at(-2.75, -2.8, 5.9), ` scale(${(1 + 0.08 * Math.exp(-since * 8)).toFixed(3)})`);
 
-      const work = (t / CYCLE) * 2 * Math.PI;
-      poseLimbs(operator, { hands: (side) => [19 + Math.sin(work * 2 + side) * 4, side * (9 + Math.cos(work * 2) * 4), 18 + Math.max(0, Math.sin(work * 2 + side * 1.3)) * 6], look: Math.sin(work) * 0.5 });
+      const { right, left, held } = packerAt(t);
+      const wrist = poseLimbs(packer, { hands: (side) => (side > 0 ? right : left) });
+      move(el.held, wrist);
+      el.held.style.opacity = held ? 1 : 0;
       move(el.rollers, at(-((t * BELT_SPEED) % 0.3), 0));
       const { tip, joints } = armAt(t);
-      for (let i = 0; i < 7; i++) {
+      const moved = (t * BELT_SPEED) % SPACING;
+      move(el.passing, at(-moved, 0));
+      passing.forEach((node, i) => labelled(node, PASSING[i] - moved));
+      for (let i = 0; i < 8; i++) {
         const spot = i < 4 ? cartonAt(i, t, tip) : [PICK[0] + (i * CYCLE + PICK_AT - t) * BELT_SPEED, PICK[1], PICK[2]];
         move(el[`carton${i}`], at(...spot));
-        el[`carton${i}`].style.opacity = spot[0] > 8.6 ? 0 : 1;
+        labelled(el[`carton${i}`].querySelector('[data-label]'), spot[0]);
       }
       el.stack.style.opacity = 1 - fade(t, LOOP - 0.7, LOOP - 0.1);
       const arm = joints.map((j) => at(...j));
@@ -553,7 +587,7 @@ export default function WarehouseScene() {
       el.person.style.opacity = seen;
       el.band.style.opacity = level === 'Running' ? 0 : seen;
 
-      const blind = fade(t, 1, 1.4) * (1 - fade(y, -2.9, -2.5));
+      const blind = fade(t, 1, 1.4) * (1 - fade(y, -2.4, -2));
       el.blind.style.opacity = blind;
       el.blindLabel.style.opacity = blind;
 
@@ -610,10 +644,9 @@ export default function WarehouseScene() {
       </Layer>
       <Layer className="scene-racks"><Racks /></Layer>
       <Layer>
-        <g data-part="back"><BackVehicle /></g>
+        <g opacity="0.75"><Factory /></g>
         <Press />
         <g data-part="edge"><ellipse data-part="edgeRing" fill="none" stroke="currentColor" strokeWidth="2" /></g>
-        <Factory />
         <g fill="none" stroke="#fff3cf" strokeWidth="4.5" strokeLinecap="round">
           {SOUND.map((r, i) => <polyline key={r} data-part={`sound${i}`} points={soundArc(r)} />)}
         </g>
@@ -630,7 +663,7 @@ export default function WarehouseScene() {
           <circle className="scene-pulse" r="13" fill="none" stroke="currentColor" strokeWidth="2" />
           <circle className="scene-pulse late" r="13" fill="none" stroke="currentColor" strokeWidth="2" />
         </g>
-        <g transform={`translate(${at(GAP + 1.1, -4.1, 3.2).map((n) => n.toFixed(1)).join(' ')})`}>
+        <g transform={`translate(${at(2.6, -3.4, 3.4).map((n) => n.toFixed(1)).join(' ')})`}>
           <Pill part="blindLabel" width={88}><text y="4.8" textAnchor="middle" fill="#12261d">Blind spot</text></Pill>
         </g>
         <g data-part="loud">

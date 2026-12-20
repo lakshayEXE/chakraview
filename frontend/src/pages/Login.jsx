@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import '@fontsource-variable/geist';
 import Field from '../components/Field';
 import WarehouseScene from '../components/WarehouseScene';
 import { useAuth } from '../context/Auth';
@@ -35,10 +34,7 @@ export default function Login({ offline, noAccounts }) {
           <span className="brand-mark" />
           <span>CHAKRAVIEW</span>
         </div>
-        <div className="login-pitch">
-          <h2>Vehicles stop before they reach your people.</h2>
-          <p>Live safety for factory and warehouse floors, even where people can’t see or hear a vehicle.</p>
-        </div>
+        <p className="login-pitch">Live safety monitoring for blind spots and loud areas in factories and warehouses.</p>
       </section>
       <main className="login-sheet">
         <form className="login-form" onSubmit={submit}>

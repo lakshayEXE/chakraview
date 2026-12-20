@@ -367,7 +367,7 @@ charger (37, 1.5). heading in degrees: 0 = +x, 90 = +y (down).
   `PUT /api/account/name`, `PUT /api/account/password`. No sign-up page.
 - Frontend: `context/Auth.jsx` (shows `pages/Login.jsx` until signed in), `pages/Account.jsx`, `lib/api.js` `send()`; sign out in the sidebar,
   on phones only on the account page. `components/WarehouseScene.jsx` = animated bird's-eye scene of a blind spot, half warehouse, half factory
-  (loud stamping press at the blind corner; the worker never reacts, the vehicle stops; conveyor, palletising arm; one loop = 4 cartons = 8 press strokes): the sight cone is
+  (loud stamping press at the blind corner; the worker never reacts, the vehicle stops; conveyor, a packer who labels each carton, palletising arm; one loop = 4 cartons = 8 press strokes): the sight cone is
   ray-cast against the racks, three stacked SVG layers (floor, static racks, moving parts), illustration only, no live data.
-  Login page only: Geist font (bundled) and forest green `--brand: #154d33`.
+  Font: Geist everywhere (bundled, imported in `main.jsx`). Login page only: forest green `--brand: #154d33`.
 - Planned next: worker details (name, employee ID, emergency contact) and incident notes. HTTPS on EC2 is still missing.
