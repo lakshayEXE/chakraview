@@ -369,5 +369,7 @@ charger (37, 1.5). heading in degrees: 0 = +x, 90 = +y (down).
   on phones only on the account page. `components/WarehouseScene.jsx` = animated bird's-eye scene of a blind spot, half warehouse, half factory
   (loud stamping press at the blind corner; the worker never reacts, the vehicle stops; conveyor, a packer who labels each carton, palletising arm; one loop = 4 cartons = 8 press strokes): the sight cone is
   ray-cast against the racks, three stacked SVG layers (floor, static racks, moving parts), illustration only, no live data.
+  Sign-in transition: `lib/entry.js` + `entry` in `Auth.jsx` (the white panel grows over the scene, the logo moves to the sidebar, then the dashboard fades in).
+  The app mounts underneath and the transition waits for the first live data (max 1.5 s); `html[data-entry]` holds the dashboard animations and is always cleared.
   Font: Geist everywhere (bundled, imported in `main.jsx`). Login page only: forest green `--brand: #154d33`.
 - Planned next: worker details (name, employee ID, emergency contact) and incident notes. HTTPS on EC2 is still missing.

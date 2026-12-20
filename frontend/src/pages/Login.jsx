@@ -1,11 +1,23 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Field from '../components/Field';
 import WarehouseScene from '../components/WarehouseScene';
 import { useAuth } from '../context/Auth';
 import { send } from '../lib/api';
+import { useEntry } from '../lib/entry';
 
-export default function Login({ offline, noAccounts }) {
-  const { setUser } = useAuth();
+function Brand() {
+  return (
+    <div className="login-brand">
+      <span className="brand-mark" />
+      <span>CHAKRAVIEW</span>
+    </div>
+  );
+}
+
+export default function Login({ offline, noAccounts, entry, onEntered }) {
+  const { signIn } = useAuth();
+  const root = useRef(null);
+  useEntry(root, entry === 'ready', onEntered);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
@@ -16,7 +28,7 @@ export default function Login({ offline, noAccounts }) {
     setBusy(true);
     setError(null);
     send('POST', '/login', { username, password })
-      .then(({ user }) => setUser(user))
+      .then(({ user }) => signIn(user))
       .catch((err) => {
         setError(err.message);
         setPassword('');
@@ -27,13 +39,10 @@ export default function Login({ offline, noAccounts }) {
   const message = error ?? (offline ? 'Unable to connect. Retrying…' : null);
 
   return (
-    <div className="login">
+    <div ref={root} className={entry ? 'login over' : 'login'} inert={!!entry}>
       <section className="login-hero">
         <WarehouseScene />
-        <div className="login-brand">
-          <span className="brand-mark" />
-          <span>CHAKRAVIEW</span>
-        </div>
+        <Brand />
         <p className="login-pitch">Live safety monitoring for blind spots and loud areas in factories and warehouses.</p>
       </section>
       <main className="login-sheet">
@@ -48,9 +57,10 @@ export default function Login({ offline, noAccounts }) {
           <Field label="Username" value={username} onChange={setUsername} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus required />
           <Field label="Password" type="password" value={password} onChange={setPassword} autoComplete="current-password" required />
           {message && <p className="form-error" role="alert">{message}</p>}
-          <button className="login-submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+          <button className="login-submit" disabled={busy}>{busy ? <><i className="spinner" />Signing in</> : 'Sign in'}</button>
         </form>
       </main>
+      {entry && <div className="login-wash" aria-hidden="true"><Brand /></div>}
     </div>
   );
 }
