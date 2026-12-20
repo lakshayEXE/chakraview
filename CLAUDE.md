@@ -12,7 +12,7 @@ Team: Lakshay (cloud + data flow, owns this code), Rishav (cloud + data flow), S
   can measure RSSI; must stay unconnected to stay discoverable) + HC-SR04 (TRIG D1, ECHO D2 via divider; cm, 999 = nothing within
   4 m, -1 = no sensor) + ADXL345 accelerometer only, no gyro (SDA D3, SCL D4, ±16 g) + L298N with ONE PWM pin on RX/GPIO3 to IN2+IN4
   (inverted: analogWrite(255 - speed); Serial is TX-only) + RGB LED D0/D7/D8 + 9 V (6×AA), no battery sensing. Wheels start at
-  PWM ~130 (SLOW_SPEED), RUN 220. Test sketch has local rules: STOP < 20 cm, SLOW < 50 cm, no sensor = STOP.
+  PWM ~130; `vehicle_unit` uses SLOW 180, RUN 255 (2026-12-20). Test sketch has local rules: STOP < 20 cm, SLOW < 50 cm, no sensor = STOP.
 - Band wiring: ESP32 DevKit V1 USB-powered, MPU6050 (SDA D21, SCL D22, AD0 GND), motor via 2N2222 on D26 + 1N4007, LED R D23 / G D19.
 - **Cloud backend** decides RUN / SLOW / STOP per vehicle and sends commands back.
 - **Dashboard**: live bird's-eye view of vehicles and workers.
@@ -94,7 +94,7 @@ ESP32s later (own certs) ──────────────────�
 - Interactions open when a pair leaves clear, close after `clearHoldSec` (2 s) clear; < 1 s not kept.
 - Engine time = arrival time (`receivedAt`) for all nodes; the CSV `timestamp` is kept in the reading.
 - Vehicle speed is ESTIMATED in engine.js (`estimateSpeed`): prev + ax·dt, blended (`speedBlend`) towards
-  `motor_pwm/255 × pwmMaxSpeed`; 0 when pwm = 0 and |ax| < `stillAccel`. Generator's PWM = target speed (actual speed lags).
+  `motor_pwm/255 × pwmMaxSpeed`; 0 when pwm = 0 and |ax| < `stillAccel` (hardware: pwm = 0 is enough, 2026-12-20). Generator's PWM = target speed (actual speed lags).
   Tested vs hidden true speed: mean error ≈ 0.08 m/s, max ≈ 0.5 m/s (overestimates while accelerating).
 - Fail-safe/offline check runs on arrival time; for simulated nodes only while a sender session is active.
 - Sensor faults: required fields missing, non-numeric or outside `config.limits` → `fault` event, value treated as null;
@@ -315,10 +315,12 @@ charger (37, 1.5). heading in degrees: 0 = +x, 90 = +y (down).
 
 ## 14. Real hardware integration (2026-12-17)
 - Real pair = vehicle-1 (NodeMCU + HC-05) + worker-1 (ESP32 band, `firmware/worker_band/worker_band.ino`; `secrets.h` gitignored).
-  `config.json`: both `"source": "hardware"`; simulated vehicles 2–4 + workers 2–4 come from the sender with
-  `--nodes vehicle-2,vehicle-3,vehicle-4,worker-2,worker-3,worker-4` and NO `--speed` (the session clock scales all messages).
+  `config.json`: both `"source": "hardware"`; simulated vehicles 2–4 + workers 2–4 come from the sender, which
+  skips `hardwareNodes` by default (2026-12-20; `--all` sends all 8, only with the real pair off), and NO `--speed` (the session clock scales all messages).
   Same-source pairing stays (a real band cannot measure a simulated vehicle). CSVs unchanged.
-- No positioning hardware: node `pos` in config = fixed map spot used when a message has no x,y. vehicle-1 at (10, 6.5,
+- No positioning hardware: node `pos` in config = start spot used when a message has no x,y. vehicle-1 moves along `path` (x 10–30) by
+  estimated speed × dt, turns at the ends, still when pwm = 0, keeps its place over a sender restart (`moveAlongPath`, 2026-12-20,
+  `posEstimated`; an estimate, not a real position). Start (10, 6.5,
   heading 0) in aisle A; worker-1 parked at (26, 1.5) on the walkway, or drawn in front of the nearest non-clear vehicle at the
   pair distance (ultrasonic when in LOS, else RSSI estimate) with `posEstimated` (dashed ring, "direction approximate").
 - `../sender/lib/backend.js` forces every node to `simulated` and drops `pos`, so generate-data/validate behave as before.
@@ -331,6 +333,11 @@ charger (37, 1.5). heading in degrees: 0 = +x, 90 = +y (down).
   vehicle-1 `pwmMaxSpeed` 0.5 = GUESS until the car is timed. `firmware/*/secrets.example.h` (root CA + endpoint filled) ->
   copy to gitignored `secrets.h`, paste the device cert + key;
   phase 4 lab bring-up + RSSI calibration (`zones.txPower`, `zones.pathLoss`); phase 5 EC2 + demo.
+
+- **Table mode (2026-12-20):** demo zones for a 90 cm table, hardware nodes only. Shift+T (`TableMode.jsx`) → `POST /api/table-mode {on}` →
+  `engine.setTableMode`; values in `config.tableMode`; off after a restart. Reason: the band's RSSI varies 50–79 dBm at one spot (0.4–8 m), so
+  Bluetooth = presence only and ultrasonic = distance (anything in front counts as the worker; beside/behind = detected, never WARN).
+  `vehicle.range` = display scale of radar and zone bar. No auth on the switch.
 
 ## 15. Shift history in DynamoDB (2026-12-17, user chose DynamoDB + processed results only, no raw telemetry)
 - Tables (ap-southeast-2, on-demand): `chakraview_shifts` (PK `shiftId` S = ISO start time) and `chakraview_events`

@@ -1,9 +1,17 @@
 const express = require('express');
+const engine = require('./engine');
 const history = require('./history');
 
 const router = express.Router();
 
 router.get('/health', (req, res) => res.json({ ok: true }));
+
+router.post('/table-mode', (req, res) => {
+  if (typeof req.body?.on !== 'boolean') return res.status(400).json({ error: '"on" must be true or false' });
+  engine.setTableMode(req.body.on);
+  console.log(`Table mode ${req.body.on ? 'on' : 'off'}`);
+  res.json({ on: req.body.on });
+});
 
 const fromHistory = (fn) => async (req, res) => {
   if (!history.status.enabled) return res.status(503).json({ error: 'History is turned off' });

@@ -64,7 +64,7 @@ export default function Worker() {
                 {w.pairs.map((p) => (
                   <li key={p.vehicleId}>
                     <Link to={`/vehicles/${p.vehicleId}`}>{p.vehicleName}</Link>
-                    <span className="muted">{p.estimate == null ? 'Out of range' : away(p)}</span>
+                    <span className="muted">{p.estimate == null && p.zone === 'clear' ? 'Out of range' : away(p)}</span>
                     <Badge tone={zoneTone[p.zone]}>{zoneLabel[p.zone]}</Badge>
                   </li>
                 ))}

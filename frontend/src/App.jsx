@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import AlertPopup from './components/AlertPopup';
 import Sidebar from './components/Sidebar';
+import TableMode from './components/TableMode';
 import Dashboard from './pages/Dashboard';
 import Equipment from './pages/Equipment';
 import History from './pages/History';
@@ -31,6 +32,7 @@ export default function App() {
     <div className={collapsed ? 'shell collapsed' : 'shell'}>
       <Sidebar collapsed={collapsed} onToggle={toggle} />
       <AlertPopup />
+      <TableMode />
       <main className="main">
         <Routes>
           <Route path="/" element={<Dashboard />} />

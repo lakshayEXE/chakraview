@@ -1,14 +1,17 @@
 /*
-  CHAKRAVIEW vehicle unit: HC-SR04 + ADXL345 + motors + AWS IoT Core
-  Board: NodeMCU 1.0 (ESP-12E Module). Library: PubSubClient (Nick O'Leary).
-  Fill in secrets.h first (copy secrets.example.h). Same wiring as vehicle_full_test.
-  Uploading: 9V off, L298N +5V wire out.   Running: USB in, L298N +5V wire out, 9V on.
+  CHAKRAVIEW vehicle unit: NodeMCU ESP8266 + HC-SR04 + ADXL345 + L298N + RGB LED
 
+  Sends telemetry to AWS IoT Core and drives the motors.
   The car takes the STRICTEST of:
-    - the cloud command (RUN / SLOW / STOP), which must be fresh (the backend repeats it every second)
-    - its own rules: obstacle < 20 cm = STOP, < 50 cm = SLOW, no distance sensor = STOP
-  No AWS connection or no fresh command = STOP. Keep the HC-05 powered but NOT connected to a phone,
-  so the worker band can find it.
+    - the cloud command (RUN / SLOW / STOP), which must be fresh (the backend repeats it every 1 s)
+    - its own rules: obstacle <= STOP_CM = STOP, <= SLOW_CM = SLOW, no distance sensor = STOP
+  No AWS connection or no fresh command = STOP.
+  Keep the HC-05 powered but NOT connected, so the worker band can find it.
+
+  Serial Monitor shows: PWM, expected IN2 voltage, distance, acceleration, Bluetooth strength, cloud, Wi-Fi.
+  The band measures the Bluetooth strength, so it is read from the band's AWS messages.
+
+  LED: green = RUN, yellow = SLOW, red = STOP, blue = no distance sensor, magenta = no cloud
 
   Serial Monitor: 115200 baud (output only, the RX pin drives the motors).
 */
@@ -26,6 +29,8 @@
 #define NODE_ID    "vehicle-1"
 #define DATA_TOPIC "chakraview/" NODE_ID "/telemetry"
 #define CMD_TOPIC  "chakraview/" NODE_ID "/cmd"
+#define BAND_TOPIC "chakraview/worker-1/telemetry"
+#define BAND_RSSI  "\"rssi_v1\":"
 const int AWS_PORT = 8883;
 
 // ---------- Pins (same as vehicle_full_test) ----------
@@ -41,8 +46,9 @@ const int SCL_PIN = D4;
 // ---------- Driving ----------
 const float STOP_CM = 20;
 const float SLOW_CM = 50;
-const int RUN_SPEED = 220;   // 0 to 255
-const int SLOW_SPEED = 130;  // lowest speed where both wheels turn
+const int RUN_SPEED = 255;   // 0 to 255, full power
+const int SLOW_SPEED = 180;
+const uint32_t KICK_MS = 300;  // full power for a moment so the motor starts from standstill
 const uint32_t CMD_FRESH_MS = 3000;
 const uint32_t SEND_MS = 500;
 
@@ -67,8 +73,10 @@ float distanceCm = NO_SENSOR;
 int missed = 0;
 int stuckHigh = 0;
 int level = STOPPED;
+int ownLevel = STOPPED;
 int clearCount = 0;
 int speedNow = 0;
+unsigned long kickAt = 0;
 
 int cloudLevel = STOPPED;
 unsigned long cloudAt = 0;
@@ -76,13 +84,24 @@ bool cloudSeen = false;
 
 int adxlAddress = 0x53;
 bool adxlReady = false;
-float restAcc[3] = {0, 0, 0};
+float restAcc[3] = {0, 0, 9.81};
 float acc[3] = {0, 0, 0};
 
 unsigned long lastPing = 0;
 unsigned long lastSend = 0;
 unsigned long lastTry = 0;
 unsigned long sentCount = 0;
+
+// Bluetooth strength, measured by the band
+const float BLE_TX_POWER = -59;
+const float BLE_PATH_LOSS = 2.2;
+const uint32_t BLE_FRESH_MS = 6000;
+int bleRssi = 0;
+unsigned long bleAt = 0;
+bool bandOn = true;
+bool bandSeen = false;
+unsigned long connectedAt = 0;
+unsigned long lastAlive = 0;
 
 // ---------- Outputs ----------
 
@@ -181,7 +200,7 @@ bool readAdxl(float a[3]) {
   return a[0] != 0 || a[1] != 0 || a[2] != 0;
 }
 
-// Car must stand still at power-on: the resting reading is the tilt/gravity offset.
+// Works moving or standing still: the resting offset is only used if the readings were steady.
 void calibrateAdxl() {
   adxlReady = startAdxl();
   if (!adxlReady) {
@@ -189,16 +208,22 @@ void calibrateAdxl() {
     return;
   }
   int good = 0;
-  float a[3];
+  float a[3], sum[3] = {0, 0, 0}, lo[3], hi[3];
   for (int n = 0; n < 20; n++) {
     if (readAdxl(a)) {
-      for (int i = 0; i < 3; i++) restAcc[i] += a[i];
+      for (int i = 0; i < 3; i++) {
+        sum[i] += a[i];
+        lo[i] = good ? min(lo[i], a[i]) : a[i];
+        hi[i] = good ? max(hi[i], a[i]) : a[i];
+      }
       good++;
     }
     delay(20);
   }
-  if (good) for (int i = 0; i < 3; i++) restAcc[i] /= good;
-  Serial.printf("ADXL345: OK, resting %.2f %.2f %.2f\n", restAcc[0], restAcc[1], restAcc[2]);
+  bool steady = good >= 10;
+  for (int i = 0; i < 3 && steady; i++) steady = hi[i] - lo[i] < 1.0;
+  if (steady) for (int i = 0; i < 3; i++) restAcc[i] = sum[i] / good;
+  Serial.printf("ADXL345: OK, %s\n", steady ? "calibrated" : "car was moving, using default offset");
 }
 
 void updateAdxl() {
@@ -209,37 +234,32 @@ void updateAdxl() {
   if (!readAdxl(acc)) adxlReady = false;
 }
 
-// ---------- Driving: slow down smoothly, stop at once ----------
+// ---------- Driving: the strictest of the cloud command and the car's own rules ----------
 
 bool cloudFresh() {
   return mqtt.connected() && cloudSeen && millis() - cloudAt < CMD_FRESH_MS;
 }
 
+// The car's own rules. Stricter at once, calmer only after 3 calmer readings (0.3 s).
 int localLevel() {
-  if (distanceCm == NO_SENSOR || distanceCm <= STOP_CM) return STOPPED;
-  if (distanceCm <= SLOW_CM) return SLOW;
-  return RUNNING;
+  int seen = RUNNING;
+  if (distanceCm == NO_SENSOR || distanceCm <= STOP_CM) seen = STOPPED;
+  else if (distanceCm <= SLOW_CM) seen = SLOW;
+
+  if (seen <= ownLevel || ++clearCount >= 3) {
+    ownLevel = seen;
+    clearCount = 0;
+  }
+  return ownLevel;
 }
 
 void drive() {
-  int wanted = min(localLevel(), cloudFresh() ? cloudLevel : (int)STOPPED);
-
-  if (wanted <= level) {
-    level = wanted;
-    clearCount = 0;
-  } else if (++clearCount >= 5) {
-    level = wanted;
-    clearCount = 0;
-  }
+  level = min(localLevel(), cloudFresh() ? cloudLevel : (int)STOPPED);
 
   int target = level == RUNNING ? RUN_SPEED : level == SLOW ? SLOW_SPEED : 0;
-  int next = target;
-  if (target > 0 && speedNow > target) {
-    next = max(speedNow - 15, target);
-  } else if (target > 0 && speedNow < target) {
-    next = min(max(speedNow + 15, SLOW_SPEED), target);
-  }
-  setMotors(next);
+  if (target > 0 && speedNow == 0) kickAt = millis();
+  if (target > 0 && millis() - kickAt < KICK_MS) target = 255;
+  setMotors(target);
 
   if (distanceCm == NO_SENSOR) led(0, 0, 1);
   else if (!cloudFresh()) led(1, 0, 1);
@@ -248,7 +268,29 @@ void drive() {
 
 // ---------- AWS ----------
 
+void readBand(const byte *payload, unsigned int length) {
+  bandSeen = true;
+  const unsigned int keyLen = strlen(BAND_RSSI);
+  for (unsigned int i = 0; i + keyLen < length; i++) {
+    if (memcmp(payload + i, BAND_RSSI, keyLen) != 0) continue;
+    char num[8];
+    unsigned int n = min(length - i - keyLen, (unsigned int)sizeof(num) - 1);
+    memcpy(num, payload + i + keyLen, n);
+    num[n] = 0;
+    int value = atoi(num);
+    if (value < 0) {
+      bleRssi = value;
+      bleAt = millis();
+    }
+    return;
+  }
+}
+
 void onMessage(char *topic, byte *payload, unsigned int length) {
+  if (strcmp(topic, BAND_TOPIC) == 0) {
+    readBand(payload, length);
+    return;
+  }
   if (strcmp(topic, CMD_TOPIC) != 0) return;
   char msg[320];
   unsigned int n = min(length, (unsigned int)sizeof(msg) - 1);
@@ -282,6 +324,10 @@ void updateNetwork() {
   if (!up || !timeReady() || mqtt.connected() || millis() - lastTry < 5000) return;
 
   lastTry = millis();
+  if (bandOn && !bandSeen && connectedAt && lastAlive - connectedAt < 10000) {
+    bandOn = false;
+    Serial.println("Bluetooth strength turned off: AWS dropped the connection after subscribing to the band");
+  }
   setMotors(0);
   level = STOPPED;
   led(1, 0, 1);
@@ -289,11 +335,14 @@ void updateNetwork() {
   net.setX509Time(time(nullptr));
   if (mqtt.connect(CLIENT_ID)) {
     mqtt.subscribe(CMD_TOPIC, 1);
+    if (bandOn) mqtt.subscribe(BAND_TOPIC, 0);
+    connectedAt = lastAlive = millis();
     Serial.println("AWS: CONNECTED, waiting for commands");
   } else {
     char err[80] = "";
     net.getLastSSLError(err, sizeof(err));
-    Serial.printf("AWS: FAILED (state %d) %s. Check the certificate is Active with chakraview-policy, and the network allows port 8883.\n", mqtt.state(), err);
+    Serial.printf("AWS: FAILED (state %d) %s. Check the certificate is Active with chakraview-policy, and the network allows port %d\n",
+                  mqtt.state(), err, AWS_PORT);
   }
 }
 
@@ -309,7 +358,7 @@ void publishTelemetry() {
   int n;
   if (adxlReady) {
     n = snprintf(buf, sizeof(buf), "{\"timestamp\":%lu%03lu,\"ax\":%.2f,\"ay\":%.2f,\"az\":%.2f,\"ultrasonic_distance\":%s,\"motor_pwm\":%d}",
-                 (unsigned long)tv.tv_sec, (unsigned long)(tv.tv_usec / 1000), acc[0] - restAcc[0], acc[1] - restAcc[1], acc[2], dist, speedNow);
+                 (unsigned long)tv.tv_sec, (unsigned long)(tv.tv_usec / 1000), acc[0] - restAcc[0], acc[1] - restAcc[1], acc[2] - restAcc[2], dist, speedNow);
   } else {
     n = snprintf(buf, sizeof(buf), "{\"timestamp\":%lu%03lu,\"ax\":null,\"ay\":null,\"az\":null,\"ultrasonic_distance\":%s,\"motor_pwm\":%d}",
                  (unsigned long)tv.tv_sec, (unsigned long)(tv.tv_usec / 1000), dist, speedNow);
@@ -318,13 +367,20 @@ void publishTelemetry() {
 }
 
 void printStatus() {
-  const char *cloud = !mqtt.connected() ? "AWS DOWN" : !cloudSeen ? "no command yet" : cloudFresh() ? LEVEL_NAMES[cloudLevel] : "command too old";
+  const char *cloud = !mqtt.connected() ? "AWS DOWN" : !cloudSeen ? "no command yet" : cloudFresh() ? LEVEL_NAMES[cloudLevel] : "OLD COMMAND";
   char dist[20];
   if (distanceCm == NO_SENSOR) strcpy(dist, "no distance");
   else if (distanceCm == OUT_OF_RANGE) strcpy(dist, ">4 m");
   else snprintf(dist, sizeof(dist), "%.1f cm", distanceCm);
-  Serial.printf("%s | speed %d | %s | cloud %s | acc %s | sent %lu\n", LEVEL_NAMES[level], speedNow, dist, cloud,
-                adxlReady ? "OK" : "LOST", sentCount);
+  char accel[48];
+  if (adxlReady) snprintf(accel, sizeof(accel), "x %.2f y %.2f z %.2f", acc[0] - restAcc[0], acc[1] - restAcc[1], acc[2] - restAcc[2]);
+  else strcpy(accel, "LOST");
+  char ble[32];
+  if (!bandOn) strcpy(ble, "off");
+  else if (bleAt && millis() - bleAt < BLE_FRESH_MS) snprintf(ble, sizeof(ble), "%d dBm ~%.1f m", bleRssi, pow(10, (BLE_TX_POWER - bleRssi) / (10 * BLE_PATH_LOSS)));
+  else strcpy(ble, bandSeen ? "car not found" : "no band data");
+  Serial.printf("%s | PWM %d (%d%%) IN2 %.1fV | dist %s | acc %s | BLE %s | cloud %s | WiFi %d dBm | sent %lu\n",
+                LEVEL_NAMES[level], speedNow, speedNow * 100 / 255, (255 - speedNow) * 3.3 / 255, dist, accel, ble, cloud, WiFi.RSSI(), sentCount);
 }
 
 // ---------- Main ----------
@@ -358,7 +414,7 @@ void setup() {
   net.setClientRSACert(deviceCert, deviceKey);
   mqtt.setServer(AWS_ENDPOINT, AWS_PORT);
   mqtt.setCallback(onMessage);
-  mqtt.setBufferSize(512);
+  mqtt.setBufferSize(2048);  // the band's messages are long
 
   if (strncmp(WIFI_SSID, "YOUR_", 5) == 0) {
     Serial.println("STOP: fill in the Wi-Fi name and password in secrets.h. The car stays stopped.");
@@ -372,7 +428,7 @@ void setup() {
 
 void loop() {
   updateNetwork();
-  mqtt.loop();
+  if (mqtt.loop()) lastAlive = millis();
 
   if (millis() - lastPing >= 100) {
     readPing();

@@ -7,7 +7,7 @@
   "cloud": { "clientId": "CHAKRA_Simulator", "certFolder": "CHAKRA_Simulator" },
   "localBrokerPort": 1883,
   "nodes": [
-    { "id": "vehicle-1", "name": "Vehicle 1", "type": "vehicle", "thingName": "CHAKRA_Vehicle_1", "rssiKey": "rssi_v1", "source": "hardware", "pwmMaxSpeed": 0.5, "pos": { "x": 10, "y": 6.5, "heading": 0 } },
+    { "id": "vehicle-1", "name": "Vehicle 1", "type": "vehicle", "thingName": "CHAKRA_Vehicle_1", "rssiKey": "rssi_v1", "source": "hardware", "pwmMaxSpeed": 0.5, "pos": { "x": 10, "y": 6.5, "heading": 0 }, "path": [10, 30] },
     { "id": "vehicle-2", "name": "Vehicle 2", "type": "vehicle", "thingName": "CHAKRA_Vehicle_2", "rssiKey": "rssi_v2", "source": "simulated" },
     { "id": "vehicle-3", "name": "Vehicle 3", "type": "vehicle", "thingName": "CHAKRA_Vehicle_3", "rssiKey": "rssi_v3", "source": "simulated" },
     { "id": "vehicle-4", "name": "Vehicle 4", "type": "vehicle", "thingName": "CHAKRA_Vehicle_4", "rssiKey": "rssi_v4", "source": "simulated" },
@@ -57,6 +57,12 @@
     "rssiFloor": -95,
     "goodNewsSec": 2.25,
     "hysteresis": 0.3
+  },
+  "tableMode": {
+    "displayRange": 1,
+    "vehicle": { "baseRadius": 0.1, "reactionTime": 0.2 },
+    "worker": { "baseRadius": 0.05, "activityRadius": { "idle": 0, "walking": 0, "running": 0, "fall": 0 } },
+    "zones": { "bluetoothRange": 10, "warningTime": 0.3, "warningGap": 0.1, "hysteresis": 0.12 }
   },
   "health": {
     "offlineAfterSec": 5,

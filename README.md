@@ -62,9 +62,10 @@ Dataset columns and the scenario packs are in `../sender/README.md`.
 | Equipment `/equipment` | Cloud connection, fall detection, every vehicle unit and band: online, battery, health |
 
 - Left sidebar, collapsible with the button or the `[` key.
-- Real devices carry a **Hardware** tag. They have no positioning, so the map shows `vehicle-1` at a fixed spot in aisle A,
-  and `worker-1` in front of it at the measured distance (dashed ring: "direction approximate"), or parked on the walkway
-  when no vehicle is near. The spots are `pos` in `backend/config.json`.
+- Real devices carry a **Hardware** tag. They have no positioning, so the map moves `vehicle-1` along aisle A by its
+  estimated speed (motor power, not its real position: it also moves with the wheels raised) and turns it around at the ends of
+  `path`. It stands still on STOP. `worker-1` is drawn in front of it at the measured distance (dashed ring: "direction approximate"), or parked on the walkway
+  when no vehicle is near. The start spots (`pos`) and the route (`path`, metres) are in `backend/config.json`.
 - All numbers are for the current shift and reset when a new sender run starts.
   Safety score = 100 − 3 × near-misses − 5 × falls − 10 × SOS (`report.score` in `backend/config.json`).
 
@@ -167,9 +168,18 @@ Open `http://<EC2_PUBLIC_IP>`. Check the model with `curl localhost:8001/health`
 ### Demo run (real pair + simulation)
 ```bash
 cd ../sender
-npm start -- normal --nodes vehicle-2,vehicle-3,vehicle-4,worker-2,worker-3,worker-4
+npm start -- normal
 ```
 Don't use `--speed` while real devices are live: it speeds up the backend clock for every message.
+
+The sender leaves out `vehicle-1` and `worker-1` (`hardwareNodes` in its `config.json`). Use `--all` only when the real pair is off,
+otherwise simulated and real readings mix on the same topics. Run only one sender and one backend at a time.
+
+### Table mode (demo on a small table)
+Press **Shift + T** on the dashboard to switch it on or off. No label is shown: it is on when the Vehicle 1 page
+shows its safety zones on a 1 m scale. It only affects the real pair.
+Bluetooth then only tells whether the band is nearby; the distance sensor decides the zone. Values: `tableMode` in `backend/config.json`.
+A backend restart always returns to the normal zones. The switch has no login, so protect or remove it on a public server.
 
 ### Bring-up order
 1. Band alone: Worker 1 comes online, activity changes when you move.

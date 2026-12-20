@@ -37,7 +37,8 @@ export const minutes = (value) => (value == null ? '–' : value < 1 ? 'under 1 
 export const mmss = (sec) => (sec == null || sec < 0 ? '–' : `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`);
 export const scoreTone = (score, report) => (score >= report.scoreGood ? 'success' : score >= report.scoreFair ? 'warning' : 'danger');
 export const scoreLabel = { success: 'Good', warning: 'Fair', danger: 'Poor' };
-export const away = (p) => (p.los ? `${fmt(p.distance)} m, in front` : `about ${fmt(p.estimate)} m away`);
+export const metres = (value, range) => fmt(value, range < 2 ? 2 : 1);
+export const away = (p) => (p.estimate == null ? 'nearby' : p.los ? `${fmt(p.distance)} m, in front` : `about ${fmt(p.estimate)} m away`);
 export const nearest = (pairs) => pairs.filter((p) => p.estimate != null).sort((a, b) => a.distance - b.distance)[0];
 export const typeLabel = {
   stop: 'Near-miss',

@@ -52,14 +52,14 @@ export default function Vehicle() {
       </div>
 
       <div className="grid-2">
-        <VehicleRadar vehicle={v} workers={state.workers} bluetoothRange={state.settings.bluetoothRange} link={false} />
+        <VehicleRadar vehicle={v} workers={state.workers} link={false} />
         <Card title="On the floor">
           <FloorMap floor={state.settings.floor} vehicles={state.vehicles} workers={state.workers} focus={v.id} compact />
         </Card>
       </div>
 
       <Card title="Safety zones">
-        <ZoneBar vehicle={v} settings={state.settings} />
+        <ZoneBar vehicle={v} maxUltrasonic={state.settings.maxUltrasonic} />
       </Card>
 
       <div className="grid-2">

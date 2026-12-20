@@ -53,6 +53,7 @@ function payload() {
       endpoint: config.iotEndpoint,
       clientId: config.cloud.clientId,
       cloudConnected: mqtt.isConnected(),
+      tableMode: engine.isTableMode(),
       bluetoothRange: config.zones.bluetoothRange,
       warningTime: config.zones.warningTime,
       warningGap: config.zones.warningGap,

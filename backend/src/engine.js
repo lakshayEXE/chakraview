@@ -7,6 +7,9 @@ const W = config.worker;
 const Z = config.zones;
 const M = config.ml;
 const R = config.report;
+const T = config.tableMode;
+const NORMAL = { vehicle: V, worker: W, zones: Z };
+const TABLE = { vehicle: { ...V, ...T.vehicle }, worker: { ...W, ...T.worker }, zones: { ...Z, ...T.zones } };
 const IMU = ['ax', 'ay', 'az', 'gx', 'gy', 'gz'];
 const vehicleNodes = config.nodes.filter((n) => n.type === 'vehicle');
 const workerNodes = config.nodes.filter((n) => n.type === 'worker');
@@ -26,6 +29,10 @@ let history = [];
 let events = [];
 let stats = {};
 let seq = 0;
+let tableMode = false;
+
+const onTable = (node) => tableMode && node.source === 'hardware';
+const rulesFor = (node) => (onTable(node) ? TABLE : NORMAL);
 
 const num = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 const round = (v, d = 2) => (v == null ? null : Number(v.toFixed(d)));
@@ -63,6 +70,7 @@ function std(values) {
 }
 
 function reset() {
+  const before = vehicles;
   vehicles = {};
   for (const n of vehicleNodes) {
     vehicles[n.id] = {
@@ -71,7 +79,9 @@ function reset() {
       source: n.source,
       rssiKey: n.rssiKey,
       maxSpeed: n.pwmMaxSpeed ?? V.pwmMaxSpeed,
-      home: n.pos ?? null,
+      home: before[n.id]?.home ?? n.pos ?? null,
+      path: n.path ?? null,
+      posEstimated: false,
       lastSeen: 0,
       t: 0,
       offline: false,
@@ -201,9 +211,9 @@ function rssiToDistance(rssi) {
   return round(10 ** ((Z.txPower - rssi) / (10 * Z.pathLoss)));
 }
 
-function envelopeFor(speed) {
+function envelopeFor(speed, { vehicle } = NORMAL) {
   const s = Math.abs(speed);
-  const parts = { base: V.baseRadius, reaction: round(s * V.reactionTime), braking: round((s * s) / (2 * V.deceleration)) };
+  const parts = { base: vehicle.baseRadius, reaction: round(s * vehicle.reactionTime), braking: round((s * s) / (2 * vehicle.deceleration)) };
   return { total: round(parts.base + parts.reaction + parts.braking), parts };
 }
 
@@ -230,12 +240,35 @@ function estimateSpeed(v, dt) {
   const predicted = v.speed + v.ax * dt;
   const fromPwm = v.pwm == null ? null : (v.pwm / 255) * v.maxSpeed;
   let speed = fromPwm == null ? predicted : predicted + V.speedBlend * (fromPwm - predicted);
-  if (v.pwm === 0 && Math.abs(v.ax) < V.stillAccel) speed = 0;
+  if (v.pwm === 0 && (v.source === 'hardware' || Math.abs(v.ax) < V.stillAccel)) speed = 0;
   return round(Math.min(Math.max(speed, 0), v.maxSpeed));
 }
 
-function warningFor(speed) {
-  return round(Math.min(envelopeFor(speed).total + speed * Z.warningTime + Z.warningGap, Z.bluetoothRange));
+function warningFor(speed, rules = NORMAL) {
+  const { warningTime, warningGap, bluetoothRange } = rules.zones;
+  return round(Math.min(envelopeFor(speed, rules).total + speed * warningTime + warningGap, bluetoothRange));
+}
+
+function updateZones(v) {
+  const rules = rulesFor(v);
+  const env = envelopeFor(v.speed, rules);
+  v.envelope = env.total;
+  v.envelopeParts = env.parts;
+  v.warning = warningFor(v.warnSpeed, rules);
+}
+
+function updateRadius(w) {
+  const { worker } = rulesFor(w);
+  w.radius = round(worker.baseRadius + (worker.activityRadius[w.activity] ?? 0));
+}
+
+function moveAlongPath(v, dt) {
+  if (!v.home || !v.path || !v.pwm) return v.home;
+  const [from, to] = v.path;
+  const { heading } = v.home;
+  const x = v.home.x + (heading === 180 ? -1 : 1) * v.speed * dt;
+  v.home = { ...v.home, x: round(Math.min(Math.max(x, from), to), 3), heading: x >= to ? 180 : x <= from ? 0 : heading };
+  return v.home;
 }
 
 function updateVehicle(v, msg, t) {
@@ -248,11 +281,13 @@ function updateVehicle(v, msg, t) {
   v.distance += v.speed * dt;
   v.messages++;
   v.reading = reading(msg);
-  v.pos = position(msg) ?? v.home;
   inspect(v, 'vehicle', msg, t, { vehicleId: v.id });
   v.ax = num(msg.ax) ?? 0;
   v.pwm = num(msg.motor_pwm);
   v.speed = estimateSpeed(v, v.t ? Math.min(Math.max(t - v.t, 0), 1) : 0);
+  const given = position(msg);
+  v.pos = given ?? moveAlongPath(v, dt);
+  v.posEstimated = !given && !!v.pos;
   v.ultrasonic = num(msg.ultrasonic_distance);
   v.battery = num(msg.battery);
   if (v.battery != null && !v.batteryStart) v.batteryStart = { t, value: v.battery };
@@ -262,11 +297,8 @@ function updateVehicle(v, msg, t) {
   } else if (v.battery != null && v.lowBattery && v.battery >= V.lowBattery + 2) {
     v.lowBattery = false;
   }
-  const env = envelopeFor(v.speed);
-  v.envelope = env.total;
-  v.envelopeParts = env.parts;
   v.warnSpeed = v.command === 'RUN' ? v.speed : Math.max(v.warnSpeed, v.speed);
-  v.warning = warningFor(v.warnSpeed);
+  updateZones(v);
   v.t = t;
   v.lastSeen = msg.receivedAt;
   pushLimited(v.history.speed, round(v.speed), HISTORY);
@@ -385,7 +417,7 @@ function updateWorker(w, msg, t) {
   }
 
   w.activity = w.fallT != null ? 'fall' : w.motion > W.runStd ? 'running' : moving ? 'walking' : 'idle';
-  w.radius = round(W.baseRadius + (W.activityRadius[w.activity] ?? 0));
+  updateRadius(w);
   return samples;
 }
 
@@ -474,11 +506,11 @@ function setAlert(w, alert, reason, t, triggerSentAt, vehicleId) {
   if (triggerSentAt) mqtt.publish(`${config.topicPrefix}/${w.id}/cmd`, { workerId: w.id, action: alert, vehicleId, reason, t: round(t, 1), triggerSentAt });
 }
 
-function zoneOf(p, previous) {
-  const margin = (zone) => (ZONE_RANK[previous] >= ZONE_RANK[zone] ? Z.hysteresis : 0);
-  if (p.estimate == null || p.estimate > Z.bluetoothRange + margin('detected')) return 'clear';
+function zoneOf(p, previous, zones, sonarOnly) {
+  const margin = (zone) => (ZONE_RANK[previous] >= ZONE_RANK[zone] ? zones.hysteresis : 0);
+  if (p.estimate == null || p.estimate > zones.bluetoothRange + margin('detected')) return 'clear';
   if (p.los && p.distance <= p.limit + margin('danger')) return 'danger';
-  if (p.distance <= p.warnLimit + margin('warning')) return 'warning';
+  if ((p.los || !sonarOnly) && p.distance <= p.warnLimit + margin('warning')) return 'warning';
   return 'detected';
 }
 
@@ -488,6 +520,8 @@ function evaluate(t, triggerSentAt) {
 
   for (const v of Object.values(vehicles)) {
     if (!v.lastSeen || v.offline) continue;
+    const { zones } = rulesFor(v);
+    const sonarOnly = onTable(v);
     const pairs = liveWorkers.filter((w) => w.source === v.source).map((w) => {
       const estimate = w.estimates[v.rssiKey] ?? null;
       return {
@@ -500,21 +534,22 @@ function evaluate(t, triggerSentAt) {
         los: false,
         zone: 'clear',
         limit: round(v.envelope + w.radius),
-        warnLimit: round(Math.min(v.warning + w.radius, Z.bluetoothRange)),
+        warnLimit: round(Math.min(v.warning + w.radius, zones.bluetoothRange)),
       };
     });
     const sensing = v.ultrasonic != null && v.ultrasonic < V.maxUltrasonic;
     const gap = (p) => Math.abs(v.ultrasonic - p.estimate);
     const front = sensing
-      ? pairs.filter((p) => p.estimate != null && p.estimate <= Z.bluetoothRange && gap(p) <= Z.losTolerance).sort((a, b) => gap(a) - gap(b))[0]
+      ? pairs.filter((p) => p.estimate != null && p.estimate <= zones.bluetoothRange && (sonarOnly || gap(p) <= zones.losTolerance)).sort((a, b) => gap(a) - gap(b))[0]
       : null;
     if (front) {
       front.los = true;
       front.distance = v.ultrasonic;
     }
     pairs.forEach((p) => {
-      p.zone = zoneOf(p, v.zones[p.workerId]);
+      p.zone = zoneOf(p, v.zones[p.workerId], zones, sonarOnly);
       v.zones[p.workerId] = p.zone;
+      if (sonarOnly && !p.los) p.distance = p.estimate = null;
     });
     const obstacle = !front && sensing;
     const worst = pairs.reduce((a, p) => (!a || ZONE_RANK[p.zone] > ZONE_RANK[a.zone] ? p : a), null);
@@ -615,18 +650,20 @@ function checkHealth(now, feedActive) {
 function placeWorker(w) {
   if (w.pos || !w.home || !w.lastSeen) return { pos: w.pos, posEstimated: false };
   const near = w.pairs
-    .filter((p) => p.zone !== 'clear' && p.distance != null && vehicles[p.vehicleId].pos)
+    .filter((p) => p.zone !== 'clear' && vehicles[p.vehicleId].pos)
     .sort((a, b) => a.distance - b.distance)[0];
   if (!near) return { pos: w.home, posEstimated: false };
   const v = vehicles[near.vehicleId].pos;
+  const distance = near.distance ?? T.displayRange;
   const angle = ((v.heading ?? 0) * Math.PI) / 180;
-  return { pos: { x: round(v.x + Math.cos(angle) * near.distance), y: round(v.y + Math.sin(angle) * near.distance) }, posEstimated: true };
+  return { pos: { x: round(v.x + Math.cos(angle) * distance), y: round(v.y + Math.sin(angle) * distance) }, posEstimated: true };
 }
 
 function vehicleView(v) {
-  const { rssiKey, lastHarshT, batteryStart, zones, home, maxSpeed, ...view } = v;
+  const { rssiKey, lastHarshT, batteryStart, zones, home, path, maxSpeed, ...view } = v;
   return {
     ...view,
+    range: onTable(v) ? T.displayRange : Z.bluetoothRange,
     lostBands: Object.keys(v.lostBands),
     online: !!v.lastSeen && !v.offline,
     problems: partsOf(Object.keys(v.faults)),
@@ -684,9 +721,20 @@ function snapshot() {
 
 reset();
 
+function setTableMode(on) {
+  tableMode = on;
+  for (const v of Object.values(vehicles).filter((x) => x.source === 'hardware')) {
+    v.zones = {};
+    updateZones(v);
+  }
+  Object.values(workers).filter((x) => x.source === 'hardware').forEach(updateRadius);
+}
+
+const isTableMode = () => tableMode;
+
 function isOnline(id) {
   const node = vehicles[id] || workers[id];
   return !!node && !!node.lastSeen && !node.offline;
 }
 
-module.exports = { reset, ingest, checkHealth, snapshot, isOnline, resendCommands };
+module.exports = { reset, ingest, checkHealth, snapshot, isOnline, resendCommands, setTableMode, isTableMode };

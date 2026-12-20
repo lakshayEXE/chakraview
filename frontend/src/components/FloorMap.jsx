@@ -28,7 +28,7 @@ function VehicleTip({ v }) {
     <>
       <strong>{v.name} · {v.online ? COMMAND_TEXT[v.command] : 'Offline'}</strong>
       {v.online && <span className="muted">{v.reason}</span>}
-      {v.source === 'hardware' && <span className="muted">Real vehicle · shown at a fixed spot on the map</span>}
+      {v.posEstimated && <span className="muted">Real vehicle · position estimated from its speed</span>}
       <span>Speed {fmt(v.speed)} m/s · allowed {Math.round(v.speedLimit * 100)}%</span>
       <span>Acceleration {fmt(v.ax)} m/s²</span>
       <span>Battery {percent(v.battery)}</span>
@@ -196,6 +196,7 @@ export default function FloorMap({ floor, vehicles, workers, focus, compact = fa
           <span><i className="swatch swatch-vibe" />Band vibrating</span>
           <span><i className="swatch swatch-fall" />Fallen</span>
           {workers.some((w) => w.posEstimated) && <span><i className="swatch swatch-estimate" />Real band, position estimated</span>}
+          {vehicles.some((v) => v.posEstimated) && <span>Real vehicle: position estimated from its speed</span>}
           {missing > 0 && <span>{missing} not on the map yet (no position)</span>}
         </p>
       )}
