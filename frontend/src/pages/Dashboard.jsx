@@ -51,10 +51,10 @@ export default function Dashboard() {
       <div className="stats">
         <StatTile label="Safety score" value={stats.score} tone={tone} sub={`${scoreLabel[tone]} · out of 100`} />
         <StatTile label="Near-misses" value={stats.nearMisses} tone={stats.nearMisses ? 'danger' : undefined} sub="Stopped for a worker" />
-        <StatTile label="Falls" value={stats.falls} tone={stats.falls ? 'danger' : undefined} sub={stats.sos ? `${stats.sos} not moving after the fall` : 'Detected by bands'} />
+        <StatTile label="Falls" value={stats.falls} tone={stats.falls ? 'danger' : undefined} sub={stats.sos ? `${stats.sos} not moving` : 'Detected by bands'} />
         <StatTile label="Slowdowns" value={stats.slowdowns} sub="Worker close by" />
         <StatTile label="Vehicles active" value={`${stats.vehiclesActive}/${stats.vehiclesTotal}`} sub={`${seconds(lost)} lost to safety`} />
-        <StatTile label="Workers on shift" value={`${stats.workersOnShift}/${stats.workersTotal}`} sub={`${stats.bandAlerts} band alerts sent`} />
+        <StatTile label="On shift" value={`${stats.workersOnShift}/${stats.workersTotal}`} sub={`${stats.bandAlerts} band alerts sent`} />
       </div>
 
       <div className="fit-grid">
