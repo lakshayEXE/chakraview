@@ -3,13 +3,14 @@ import { Link, useParams } from 'react-router-dom';
 import { useLiveData } from '../context/LiveData';
 import Badge from '../components/Badge';
 import Card from '../components/Card';
+import IncidentList from '../components/IncidentList';
 import InteractionList from '../components/InteractionList';
 import Loading from '../components/Loading';
 import Pager from '../components/Pager';
 import StatTile from '../components/StatTile';
 import TimelineChart from '../components/TimelineChart';
 import { useApi } from '../lib/api';
-import { clock, dateTime, levelLabel, levelTone, mmss, scoreLabel, scoreTone, seconds, typeLabel } from '../lib/format';
+import { clock, dateTime, scoreLabel, scoreTone, seconds } from '../lib/format';
 import { dataLabel, HistoryNotice } from './History';
 import { download } from './Incidents';
 import { SERIES, VehicleTable, WorkerTable } from './Report';
@@ -40,9 +41,7 @@ export default function Shift() {
 
   const { summary } = shift;
   const tone = scoreTone(summary.score, state.settings.report);
-  const names = Object.fromEntries([...shift.vehicles, ...shift.workers].map((n) => [n.id, n.name]));
   const running = shift.current && !shift.endedAt;
-  const name = (nodeId) => (nodeId ? names[nodeId] ?? nodeId : <span className="muted">–</span>);
 
   return (
     <div className="page">
@@ -80,37 +79,10 @@ export default function Shift() {
         <WorkerTable workers={shift.workers} />
       </div>
 
-      <Card title="Incidents">
+      <Card title="Incidents" className="incident-card">
         {shift.events.length ? (
           <>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Time</th>
-                    <th>Shift time</th>
-                    <th>Severity</th>
-                    <th>Type</th>
-                    <th>What happened</th>
-                    <th>Vehicle</th>
-                    <th>Worker</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {incidents.slice(shift.events).map((e) => (
-                    <tr key={e.id} className={`row-${levelTone[e.level]}`}>
-                      <td className="muted">{clock(e.at)}</td>
-                      <td className="muted">{shift.startT != null ? mmss(e.t - shift.startT) : '–'}</td>
-                      <td><Badge tone={levelTone[e.level]}>{levelLabel[e.level]}</Badge></td>
-                      <td>{typeLabel[e.type] ?? e.type}</td>
-                      <td className="wrap">{e.text}</td>
-                      <td>{name(e.vehicleId)}</td>
-                      <td>{name(e.workerId)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <IncidentList events={incidents.slice(shift.events)} />
             <Pager {...incidents} />
           </>
         ) : (

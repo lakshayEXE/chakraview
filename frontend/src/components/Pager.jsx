@@ -16,12 +16,12 @@ export default function Pager({ page, size, total, onPage, onSize }) {
     <div className="pager">
       <span className="muted">Showing <strong>{from}–{to}</strong> of <strong>{total}</strong></span>
       <div className="pager-controls">
-        <label className="pager-size muted">
+        {onSize && <label className="pager-size muted">
           Rows
           <select value={size} onChange={(e) => onSize(Number(e.target.value))}>
             {SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
-        </label>
+        </label>}
         <nav className="pager-pages" aria-label="Pages">
           <button className="pager-btn" onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label="Previous page">‹</button>
           {pageList(page, pages).map((p, i) => p === '…'
