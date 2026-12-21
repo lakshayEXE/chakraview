@@ -4,6 +4,8 @@ import FloorPlan from './FloorPlan';
 import { activityLabel, alertShort, fmt, percent, shortName, zoneLabel } from '../lib/format';
 
 const S = 20;
+const MIN_STOP = 23;
+const MIN_GAP = 10;
 const ZONE_RANK = { clear: 0, detected: 1, warning: 2, danger: 3 };
 
 function useUnwrapped() {
@@ -107,6 +109,8 @@ export default function FloorMap({ floor, vehicles, workers, focus, compact = fa
         {placedV.map((v) => {
           const status = vehicleStatus(v);
           const angle = unwrap(v.id, v.pos.heading ?? 0);
+          const stopR = Math.max(v.envelope * S, MIN_STOP);
+          const slowR = Math.max(v.warning * S, stopR + MIN_GAP);
           const near = v.pairs.some((p) => ZONE_RANK[p.zone] >= ZONE_RANK.warning);
           return (
             <g
@@ -116,8 +120,8 @@ export default function FloorMap({ floor, vehicles, workers, focus, compact = fa
               onClick={() => navigate(`/vehicles/${v.id}`)}
               {...hover('v', v.id)}
             >
-              {v.online && v.warning > 0 && <circle r={v.warning * S} className={`map-warning ${near ? 'active' : ''}`} />}
-              {v.online && v.envelope > 0 && <circle r={v.envelope * S} className={`map-stop ${status === 'stop' ? 'active' : ''}`} />}
+              {v.online && <circle r={slowR} className={`map-warning ${near ? 'active' : ''}`} />}
+              {v.online && <circle r={stopR} className={`map-stop ${status === 'stop' ? 'active' : ''}`} />}
               <g className="map-turn" style={{ transform: `rotate(${angle}deg)` }}>
                 <rect x="-16" y="-11" width="32" height="22" rx="5" className="map-body" />
                 <rect x="7" y="-7" width="4.5" height="14" rx="1.5" className="map-front" />
